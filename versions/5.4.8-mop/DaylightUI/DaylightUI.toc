@@ -1,0 +1,34 @@
+## Interface: 50400
+## Title: DaylightUI |cff00cc99MoP|r
+## Notes: DaylightUI visual port for Mists of Pandaria 5.4.8.
+## Notes-ruRU: Визуальный перенос DaylightUI для клиента Mists of Pandaria 5.4.8.
+## Author: Daylight; personal MoP 5.4.8 adaptation
+## Version: 0.16.0-mop
+## OptionalDeps: Bagnon, Details, Skada, Recount, Gladius, Auctionator, Clique, MinimapButtonFrame, PvBHub, PvBProgress, PvBResults, PvBForge
+## SavedVariables: DaylightUI548DB
+
+Core.lua
+Database.lua
+Style.lua
+NativeSkin.lua
+Movers.lua
+Options.lua
+UnitFrames.lua
+Chat.lua
+Tooltip.lua
+Buffs.lua
+Minimap.lua
+ActionBars.lua
+CastBars.lua
+Nameplates.lua
+InventorySort.lua
+Inventory.lua
+Talents.lua
+Meters.lua
+PVP.lua
+Character.lua
+Quests.lua
+Maps.lua
+Commerce.lua
+NPC.lua
+PvB.lua

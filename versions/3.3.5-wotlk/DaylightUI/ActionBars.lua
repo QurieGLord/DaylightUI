@@ -1,0 +1,465 @@
+local _,DUI=...
+local Bars={groups={},buttons={},art={},saved={},grid={},visuals={},icons={},aux={}}
+DUI.ActionBars=Bars
+local specs={
+    {key="main",label="Основная панель",container="MainMenuBarArtFrame",prefix="ActionButton",count=12,columns=12,point="BOTTOM",x=0,y=18},
+    {key="bottomleft",label="Панель снизу 1",container="MultiBarBottomLeft",prefix="MultiBarBottomLeftButton",count=12,columns=12,point="BOTTOM",x=0,y=66},
+    {key="bottomright",label="Панель снизу 2",container="MultiBarBottomRight",prefix="MultiBarBottomRightButton",count=12,columns=12,point="BOTTOM",x=0,y=114},
+    {key="right",label="Правая панель",container="MultiBarRight",prefix="MultiBarRightButton",count=12,columns=1,point="RIGHT",x=-18,y=0},
+    {key="left",label="Правая панель 2",container="MultiBarLeft",prefix="MultiBarLeftButton",count=12,columns=1,point="RIGHT",x=-66,y=0},
+    {key="petbar",label="Панель питомца",container="PetActionBarFrame",prefix="PetActionButton",count=10,columns=10,point="BOTTOM",x=0,y=162,small=true},
+    {key="stances",label="Стойки и формы",container="ShapeshiftBarFrame",prefix="ShapeshiftButton",count=10,columns=10,point="BOTTOM",x=0,y=204,small=true},
+    {key="possess",label="Контроль существа",container="PossessBarFrame",prefix="PossessButton",count=2,columns=2,point="BOTTOM",x=-260,y=162,small=true},
+}
+local function points(object)
+    local result={};for i=1,object:GetNumPoints() do result[i]={object:GetPoint(i)} end;return result
+end
+local function save(object)
+    if not object or Bars.saved[object] then return end
+    local state={points=points(object),width=object:GetWidth(),height=object:GetHeight(),alpha=object:GetAlpha(),mouse=object.IsMouseEnabled and object:IsMouseEnabled(),statehidden=object.GetAttribute and object:GetAttribute("statehidden"),level=object.GetFrameLevel and object:GetFrameLevel()}
+    if object.GetFont then state.font={object:GetFont()} end
+    if object.GetVertexColor then state.vertex={object:GetVertexColor()} end
+    if object.GetTexture then state.texture=object:GetTexture();state.coords={object:GetTexCoord()} end
+    Bars.saved[object]=state
+end
+local function restore(object)
+    local state=Bars.saved[object];if not state then return end
+    object:ClearAllPoints();for _,point in ipairs(state.points) do object:SetPoint(unpack(point)) end
+    object:SetSize(state.width,state.height);object:SetAlpha(state.alpha)
+    if state.level then object:SetFrameLevel(state.level) end
+    if state.font then object:SetFont(unpack(state.font)) end
+    if state.vertex then object:SetVertexColor(unpack(state.vertex)) end
+    if state.coords then object:SetTexture(state.texture);object:SetTexCoord(unpack(state.coords)) end
+end
+local function hideArt(object,enabled)
+    if not object then return end
+    if Bars.art[object]==nil then Bars.art[object]=object:GetAlpha() end
+    object:SetAlpha(enabled and 0 or Bars.art[object])
+end
+local function checked(button) return button.GetCheckedTexture and button:GetCheckedTexture() end
+local function disabled(button) return button.GetDisabledTexture and button:GetDisabledTexture() end
+local function inset(object,button,n)
+    if not object then return end
+    object:ClearAllPoints();object:SetPoint("TOPLEFT",button,"TOPLEFT",n,-n)
+    object:SetPoint("BOTTOMRIGHT",button,"BOTTOMRIGHT",-n,n)
+end
+local function surface(owner)
+    local host=CreateFrame("Frame",nil,owner);host:EnableMouse(false);host:SetAllPoints(owner)
+    local art={host=host,edges={}}
+    art.well=host:CreateTexture(nil,"BACKGROUND");art.well:SetTexture(DUI.media.."action-well.tga");art.well:SetAllPoints(owner)
+    for i=1,8 do art.edges[i]=host:CreateTexture(nil,"ARTWORK") end
+    art.shade=host:CreateTexture(nil,"OVERLAY");art.shade:SetTexture(DUI.media.."action-inner-shadow.tga");art.shade:SetAlpha(.38)
+    return art
+end
+local function layoutSurface(art,owner,stroke)
+    local w,h=owner:GetWidth(),owner:GetHeight()
+    local border=math.max(1,math.min(6,math.floor((stroke or DUI.db.actionbars.border)+.5)))
+    art.host:SetFrameLevel(owner:GetFrameLevel()+1)
+    if art.labelHost then art.labelHost:SetFrameLevel(owner:GetFrameLevel()+5) end
+    if art.w==w and art.h==h and art.border==border then return end
+    art.w,art.h,art.border=w,h,border
+    local c=math.min(8,w/2,h/2)
+    local pieces={{0,0,c,c,0,.25,0,.25},{w-c,0,c,c,.75,1,0,.25},
+        {0,h-c,c,c,0,.25,.75,1},{w-c,h-c,c,c,.75,1,.75,1},
+        {c,0,w-2*c,c,.25,.75,0,.25},{c,h-c,w-2*c,c,.25,.75,.75,1},
+        {0,c,c,h-2*c,0,.25,.25,.75},{w-c,c,c,h-2*c,.75,1,.25,.75}}
+    for i,part in ipairs(pieces) do
+        local texture=art.edges[i]
+        texture:SetTexture(DUI.media.."action-edge-"..border..".tga")
+        texture:ClearAllPoints();texture:SetPoint("TOPLEFT",owner,"TOPLEFT",part[1],-part[2])
+        texture:SetSize(math.max(.01,part[3]),math.max(.01,part[4]));texture:SetTexCoord(part[5],part[6],part[7],part[8])
+    end
+    inset(art.shade,owner,border+1)
+end
+local function showSurface(art,visible,empty,cfg)
+    cfg=cfg or DUI.db.actionbars
+    for _,texture in ipairs(art.edges) do if visible and cfg.showBorders then texture:Show() else texture:Hide() end end
+    if visible and empty and cfg.showBackground then art.well:Show() else art.well:Hide() end
+    if visible and cfg.showBackground then art.shade:Show() else art.shade:Hide() end
+end
+Bars.CreateSurface=surface;Bars.LayoutSurface=layoutSurface;Bars.ShowSurface=showSurface
+function Bars.Skin(button)
+    if not button or not Bars.buttons[button] then return end
+    local cfg=DUI.db.actionbars
+    local name=button:GetName()
+    local icon=Bars.icons[button] or _G[name.."Icon"]
+    if not cfg.enabled then return end
+    button.duiEnabled=false;DUI.Style.HideRound(button)
+    local art=Bars.visuals[button]
+    if not art and not InCombatLockdown() then art=surface(button);Bars.visuals[button]=art end
+    if art and not InCombatLockdown() then DUI.Style.LiftContent(button);layoutSurface(art,button) end
+    local filled=not button.action or HasAction(button.action)
+    if art then showSurface(art,filled or cfg.showEmpty or Bars.grid[button],not filled) end
+    -- Keep native secure parents, page/form routing, range colors and clicks.
+    if icon then inset(icon,button,cfg.border+1);icon:SetTexCoord(.07,.93,.07,.93) end
+    local normal=button:GetNormalTexture();if normal then normal:SetAlpha(0) end
+    local gray=disabled(button);if gray then gray:SetAlpha(0) end
+    local equipped=_G[name.."Border"];if equipped then equipped:SetAlpha(0) end
+    local flash=_G[name.."Flash"]
+    if flash then flash:SetTexture(DUI.media.."action-hover.tga");flash:SetVertexColor(1,.18,.15);flash:SetAlpha(.8);inset(flash,button,2) end
+    for _,suffix in ipairs({"Count","Name","HotKey"}) do
+        local text=_G[name..suffix]
+        if text then text:SetFont(DUI.Style.font,suffix=="HotKey" and 10 or 11,"") end
+    end
+    local hotkey=_G[name.."HotKey"]
+    if hotkey and art then
+        if not art.key and not InCombatLockdown() then
+            art.labelHost=CreateFrame("Frame",nil,button);art.labelHost:EnableMouse(false);art.labelHost:SetAllPoints(button)
+            art.labelHost:SetFrameLevel(button:GetFrameLevel()+5)
+            art.key=art.labelHost:CreateFontString(nil,"OVERLAY")
+            art.key:SetJustifyH("RIGHT");art.key:SetPoint("TOPRIGHT",button,"TOPRIGHT",-2,-2)
+        end
+        if art.key then
+            local text=hotkey:GetText() or ""
+            if text==(RANGE_INDICATOR or "●") then text="" end
+            art.key:SetFont(DUI.Style.Font(),11,"OUTLINE")
+            art.key:SetShadowColor(0,0,0,1);art.key:SetShadowOffset(1,-1);art.key:SetTextColor(1,1,.97,1)
+            art.key:SetWidth(math.max(12,button:GetWidth()-4));art.key:SetText(text)
+            art.key:SetAlpha(cfg.showBindings and (filled or cfg.showEmpty or Bars.grid[button]) and 1 or 0)
+            art.key:Show()
+        end
+        hotkey:SetAlpha(0)
+    end
+    local c=DUI.db.general.accent
+    for _,info in ipairs({{button:GetPushedTexture(),"press",1,1,1,1},
+        {button:GetHighlightTexture(),"hover",1,1,1,.7},
+        {checked(button),"checked",c[1],c[2],c[3],.65}}) do
+        local texture=info[1]
+        if texture then
+            texture:SetTexture(DUI.media.."action-"..info[2]..".tga");texture:SetTexCoord(0,1,0,1)
+            texture:SetVertexColor(info[3],info[4],info[5]);texture:SetAlpha(info[6]);inset(texture,button,1)
+        end
+    end
+    if not InCombatLockdown() then inset(_G[name.."Cooldown"],button,cfg.border+1) end
+end
+local function capture(button)
+    if Bars.buttons[button] then return end
+    Bars.buttons[button]=true;save(button);save(Bars.icons[button]);save(disabled(button))
+    local name=button:GetName()
+    for _,suffix in ipairs({"Icon","Border","Flash","Count","Name","HotKey","Cooldown"}) do save(_G[name..suffix]) end
+    for _,texture in pairs({button:GetNormalTexture(),button:GetPushedTexture(),button:GetHighlightTexture(),checked(button)}) do save(texture) end
+end
+local function backing(container,root)
+    local panel=CreateFrame("Frame",nil,container)
+    panel:SetFrameLevel(math.max(4,container:GetFrameLevel()+1))
+    panel:SetPoint("TOPLEFT",root,"TOPLEFT");panel:SetPoint("BOTTOMRIGHT",root,"BOTTOMRIGHT")
+    panel:EnableMouse(false)
+    return panel
+end
+local function discover(group)
+    local spec,root=group.spec,group.root
+    for i=#group.slots+1,spec.count do
+        local button=_G[spec.prefix..i]
+        if not button then break end
+        capture(button)
+        local placeholder=CreateFrame("Frame",nil,root);placeholder:EnableMouse(false);placeholder:SetFrameLevel(4)
+        local slot={button=button,buttons={button},placeholder=placeholder,art=surface(placeholder)}
+        group.slots[#group.slots+1]=slot
+        if spec.key=="main" and _G["BonusActionButton"..i] then
+            local bonus=_G["BonusActionButton"..i];capture(bonus);slot.buttons[#slot.buttons+1]=bonus
+        end
+    end
+end
+function Bars.Sync()
+    if not DUI.db then return end
+    local cfg=DUI.db.actionbars
+    for _,group in ipairs(Bars.groups) do
+        for _,slot in ipairs(group.slots) do
+            local active=slot.button
+            local bonus=cfg.enabled and group.spec.key=="main" and BonusActionBarFrame and BonusActionBarFrame:IsVisible()
+            if bonus and slot.buttons[2] then active=slot.buttons[2] end
+            if group.spec.key=="main" and cfg.enabled then
+                local alpha=slot.included and not bonus and Bars.saved[slot.button].alpha or 0
+                if slot.button:GetAlpha()~=alpha then slot.button:SetAlpha(alpha) end
+            end
+            local visible=cfg.enabled and slot.included and cfg.showEmpty and group.container:IsVisible() and not active:IsShown()
+            slot.placeholder.duiSlotVisible=visible
+            showSurface(slot.art,visible,true)
+        end
+    end
+end
+local function pager(button,root,up)
+    if not button then return end
+    save(button)
+    local cfg=DUI.db.actionbars
+    if not button.duiPagerIcon then
+        button.duiPagerIcon=button:CreateTexture(nil,"OVERLAY");button.duiPagerIcon.duiOwned=true
+        button.duiPagerIcon:SetSize(10,7);button.duiPagerIcon:SetPoint("CENTER",button,"CENTER")
+        button.duiPagerIcon:SetTexture(DUI.media.."ui-chevron.tga")
+        if up then button.duiPagerIcon:SetRotation(math.pi) end
+        Bars.saved[button].insets={button:GetHitRectInsets()}
+    end
+    for _,region in ipairs({button:GetRegions()}) do
+        if region:GetObjectType()=="Texture" and not region.duiOwned then hideArt(region,cfg.enabled) end
+    end
+    button.duiEnabled=cfg.enabled and cfg.showPaging
+    if cfg.enabled then
+        button:SetAlpha(cfg.showPaging and Bars.saved[button].alpha or 0)
+        button:EnableMouse(cfg.showPaging and Bars.saved[button].mouse)
+        button:SetSize(18,18);button:SetHitRectInsets(0,0,0,0)
+        button:ClearAllPoints();button:SetPoint(up and "TOPLEFT" or "BOTTOMLEFT",root,up and "TOPRIGHT" or "BOTTOMRIGHT",5,up and -2 or 2)
+        button:SetFrameLevel(math.max(8,button:GetParent():GetFrameLevel()+8))
+        if cfg.showPaging then DUI.Style.Shell(button,1,4);button.duiPagerIcon:Show()
+        else DUI.Style.HideRound(button);button.duiPagerIcon:Hide() end
+    else
+        DUI.Style.HideRound(button);button.duiPagerIcon:Hide();restore(button)
+        button:SetHitRectInsets(unpack(Bars.saved[button].insets));button:EnableMouse(Bars.saved[button].mouse)
+    end
+end
+function Bars.Progress(root)
+    local cfg=DUI.db.actionbars
+    for i=0,3 do
+        for _,prefix in ipairs({"MainMenuXPBarTexture","MainMenuMaxLevelBar","ReputationWatchBarTexture","ReputationXPBarTexture"}) do
+            hideArt(_G[prefix..i],cfg.enabled)
+        end
+    end
+    for _,info in ipairs({{MainMenuExpBar,-7},{ReputationWatchBar,-13}}) do
+        local frame=info[1]
+        if frame then
+            save(frame)
+            if cfg.enabled then
+                frame:ClearAllPoints();frame:SetPoint("BOTTOMLEFT",root,"BOTTOMLEFT",6,info[2])
+                frame:SetSize(root:GetWidth()-12,4)
+            else restore(frame) end
+        end
+    end
+    if ReputationWatchStatusBar then
+        save(ReputationWatchStatusBar)
+        if cfg.enabled then ReputationWatchStatusBar:ClearAllPoints();ReputationWatchStatusBar:SetAllPoints(ReputationWatchBar)
+        else restore(ReputationWatchStatusBar) end
+    end
+    for _,bar in pairs({MainMenuExpBar,ReputationWatchStatusBar}) do
+        local texture=bar:GetStatusBarTexture();save(texture)
+        if cfg.enabled then bar:SetStatusBarTexture(DUI.Style.white) else restore(texture) end
+    end
+    for _,info in ipairs({{MainMenuBarExpText,MainMenuExpBar},{ReputationWatchStatusBarText,ReputationWatchStatusBar}}) do
+        local text,bar=info[1],info[2]
+        if text and bar then
+            save(text)
+            if cfg.enabled then text:SetFont(DUI.Style.font,10,"");text:ClearAllPoints();text:SetPoint("CENTER",bar,"CENTER",0,1)
+            else restore(text) end
+        end
+    end
+    if ExhaustionLevelFillBar then
+        save(ExhaustionLevelFillBar)
+        if cfg.enabled then ExhaustionLevelFillBar:SetHeight(4) else restore(ExhaustionLevelFillBar) end
+    end
+    hideArt(ExhaustionTick,cfg.enabled)
+end
+function Bars.Refresh()
+    local cfg=DUI.db.actionbars
+    local stackBottom=18
+    local rightWidth=cfg.size+12
+    for _,group in ipairs(Bars.groups) do
+        discover(group)
+        local spec,root=group.spec,group.root
+        local size=spec.small and math.floor(cfg.size*.82+.5) or cfg.size
+        local layout=cfg.bars[spec.key]
+        local count=math.min(#group.slots,layout.count)
+        local columns=math.min(count,layout.columns)
+        if columns>0 then
+            local rows=math.ceil(count/columns)
+            root:SetSize(columns*size+(columns-1)*cfg.spacing+4,rows*size+(rows-1)*cfg.spacing+4)
+            local x,y=spec.x,spec.y
+            if spec.key=="right" then rightWidth=root:GetWidth()
+            elseif spec.key=="left" then x=-18-rightWidth-4
+            elseif spec.key~="possess" then
+                y=stackBottom;stackBottom=stackBottom+root:GetHeight()+4
+            end
+            root:ClearAllPoints();root:SetPoint(spec.point,UIParent,spec.point,x,y)
+            DUI.Movers.Position("bar_"..spec.key,root)
+        end
+        for _,panel in ipairs(group.panels) do
+            panel.duiEnabled=cfg.enabled
+            if cfg.enabled then panel:Show() else panel:Hide() end
+        end
+        for i,slot in ipairs(group.slots) do
+            local x=2+((i-1)%columns)*(size+cfg.spacing)
+            local y=-2-math.floor((i-1)/columns)*(size+cfg.spacing)
+            slot.placeholder:SetSize(size,size);slot.placeholder:ClearAllPoints();slot.placeholder:SetPoint("TOPLEFT",root,"TOPLEFT",x,y)
+            layoutSurface(slot.art,slot.placeholder)
+            slot.included=i<=count
+            for _,button in ipairs(slot.buttons) do
+                if cfg.enabled then
+                    local state=Bars.saved[button]
+                    button:SetAttribute("statehidden",i>count and true or state.statehidden)
+                    button:SetAlpha(i>count and 0 or state.alpha)
+                    button:EnableMouse(i<=count and state.mouse)
+                    if i>count then button:Hide() elseif button.action and HasAction(button.action) then button:Show() end
+                    button:SetFrameLevel(math.max(8,button:GetParent():GetFrameLevel()+8))
+                    button:SetSize(size,size);button:ClearAllPoints();button:SetPoint("TOPLEFT",root,"TOPLEFT",x,y)
+                    Bars.Skin(button)
+                else
+                    button.duiEnabled=false;DUI.Style.HideRound(button);if Bars.visuals[button] then showSurface(Bars.visuals[button],false,false);if Bars.visuals[button].key then Bars.visuals[button].key:Hide() end end;restore(button)
+                    button:SetAttribute("statehidden",Bars.saved[button].statehidden);button:EnableMouse(Bars.saved[button].mouse)
+                    if button.action and HasAction(button.action) then button:Show() end
+                    local name=button:GetName()
+                    for _,suffix in ipairs({"Icon","Border","Flash","Count","Name","HotKey","Cooldown"}) do restore(_G[name..suffix]) end
+                    for _,texture in pairs({button:GetNormalTexture(),button:GetPushedTexture(),button:GetHighlightTexture(),checked(button)}) do restore(texture) end
+                end
+            end
+        end
+    end
+    local main=Bars.groups[1]
+    if main and main.spec.key=="main" then
+        pager(ActionBarUpButton,main.root,true);pager(ActionBarDownButton,main.root,false)
+        Bars.Progress(main.root)
+    end
+    if main and main.pageHost then
+        if cfg.enabled and cfg.showPaging then main.pageHost:Show();Bars.Page() else main.pageHost:Hide() end
+    end
+    hideArt(MainMenuBarPageNumber,cfg.enabled)
+    for i=0,3 do hideArt(_G["MainMenuBarTexture"..i],cfg.enabled) end
+    for _,name in ipairs({"MainMenuBarLeftEndCap","MainMenuBarRightEndCap","BonusActionBarTexture0","BonusActionBarTexture1",
+        "SlidingActionBarTexture0","SlidingActionBarTexture1","ShapeshiftBarLeft","ShapeshiftBarMiddle","ShapeshiftBarRight",
+        "PossessBackground1","PossessBackground2"}) do hideArt(_G[name],cfg.enabled) end
+    Bars.RefreshAux()
+    Bars.Sync()
+end
+function Bars.Page()
+    local main=Bars.groups[1]
+    if main and main.pageText then main.pageText:SetText(GetActionBarPage()) end
+end
+DUI.On("ACTIONBAR_PAGE_CHANGED",Bars.Page)
+local microSpecs={
+    {"CharacterMicroButton","INV_Chest_Cloth_17"},{"SpellbookMicroButton","INV_Misc_Book_09"},
+    {"TalentMicroButton","Ability_Marksmanship"},{"AchievementMicroButton","Achievement_General"},
+    {"QuestLogMicroButton","INV_Misc_Note_01"},{"SocialsMicroButton","INV_Misc_GroupNeedMore"},
+    {"PVPMicroButton","INV_Sword_04"},{"LFDMicroButton","INV_Misc_Eye_01"},
+    {"MainMenuMicroButton","Trade_Engineering"},{"HelpMicroButton","INV_Misc_QuestionMark"},
+}
+function Bars.RequestAux()
+    Bars.auxRunner:SetScript("OnUpdate",function(self)
+        self:SetScript("OnUpdate",nil)
+        DUI.AfterCombat("aux-controls",function() Bars.RefreshAux();DUI.Movers.Refresh() end)
+    end)
+end
+function Bars.BuildAux()
+    Bars.auxRunner=CreateFrame("Frame")
+    for _,spec in ipairs({{key="micro",label="Микроменю",items=microSpecs},
+        {key="bags",label="Кнопки сумок",items={{"MainMenuBarBackpackButton"},{"CharacterBag0Slot"},
+        {"CharacterBag1Slot"},{"CharacterBag2Slot"},{"CharacterBag3Slot"},{"KeyRingButton","INV_Misc_Key_03"}}}}) do
+        local root=CreateFrame("Frame",nil,UIParent);root:EnableMouse(false)
+        local group={key=spec.key,root=root,buttons={}};Bars.aux[#Bars.aux+1]=group
+        for _,item in ipairs(spec.items) do
+            local button=_G[item[1]]
+            if button then
+                local info={button=button}
+                if item[2] then
+                    info.icon=button:CreateTexture(nil,"ARTWORK");info.icon:SetTexture("Interface\\Icons\\"..item[2]);info.owned=true
+                else info.icon=_G[item[1].."IconTexture"] end
+                Bars.icons[button]=info.icon;capture(button)
+                Bars.saved[button].insets={button:GetHitRectInsets()}
+                group.buttons[#group.buttons+1]=info
+            end
+        end
+        DUI.Movers.Register("buttons_"..spec.key,root,function() return DUI.db.actionbars end,{label=spec.label,position=true,
+            active=function() return #group.buttons>0 and MainMenuBarArtFrame and MainMenuBarArtFrame:IsVisible() end})
+    end
+end
+function Bars.RefreshAux()
+    local cfg=DUI.db.actionbars
+    local left=40
+    for _,group in ipairs(Bars.aux) do
+        local size=math.floor(cfg.size*.76+.5)
+        local visible=0
+        for _,info in ipairs(group.buttons) do if info.button:IsShown() then visible=visible+1 end end
+        group.root:SetSize(math.max(size,visible*size+math.max(0,visible-1)*cfg.spacing)+4,size+4)
+        group.root:ClearAllPoints();group.root:SetPoint("BOTTOMLEFT",UIParent,"BOTTOM",left,14)
+        DUI.Movers.Position("buttons_"..group.key,group.root)
+        left=left+group.root:GetWidth()+8
+        local column=0
+        for _,info in ipairs(group.buttons) do
+            local button=info.button
+            if cfg.enabled then
+                if info.owned then info.icon:Show() end
+                button:SetSize(size,size);button:SetHitRectInsets(0,0,0,0)
+                button:SetFrameLevel(button:GetParent():GetFrameLevel()+8)
+                button:ClearAllPoints();button:SetPoint("TOPLEFT",group.root,"TOPLEFT",2+column*(size+cfg.spacing),-2)
+                if button:IsShown() then column=column+1 end
+                Bars.Skin(button)
+            else
+                if Bars.visuals[button] then showSurface(Bars.visuals[button],false,false) end
+                restore(button);restore(info.icon);restore(disabled(button))
+                for _,texture in pairs({button:GetNormalTexture(),button:GetPushedTexture(),button:GetHighlightTexture(),checked(button)}) do restore(texture) end
+                for _,suffix in ipairs({"IconTexture","Border","Count"}) do restore(_G[button:GetName()..suffix]) end
+                button:SetHitRectInsets(unpack(Bars.saved[button].insets))
+                if info.owned then info.icon:Hide() end
+            end
+        end
+    end
+    hideArt(MicroButtonPortrait,cfg.enabled);hideArt(PVPMicroButtonTexture,cfg.enabled);hideArt(MainMenuBarPerformanceBar,cfg.enabled)
+end
+function Bars.Build()
+    for _,spec in ipairs(specs) do
+        local container=_G[spec.container]
+        if container then
+            local root=CreateFrame("Frame",nil,UIParent);root:EnableMouse(false)
+            local group={spec=spec,root=root,container=container,slots={},panels={}}
+            Bars.groups[#Bars.groups+1]=group
+            group.panels[1]=backing(container,root)
+            -- The bonus background also intercepts clicks over empty bonus slots,
+            -- preventing the underlying main bar from receiving them.
+            if spec.key=="main" and BonusActionBarFrame then
+                local panel=backing(BonusActionBarFrame,root);panel:EnableMouse(true)
+                group.panels[#group.panels+1]=panel
+            end
+            discover(group)
+            if spec.key=="main" then
+                local host=CreateFrame("Frame",nil,container);host:SetSize(20,20)
+                host:SetPoint("LEFT",root,"RIGHT",28,0);host:SetFrameLevel(math.max(8,container:GetFrameLevel()+8))
+                group.pageHost=host;group.pageText=DUI.Style.Text(host,10,"CENTER")
+                DUI.Style.SetTextSize(group.pageText,10,"number");group.pageText:SetPoint("CENTER",host,"CENTER")
+            end
+            DUI.Movers.Register("bar_"..spec.key,root,function() return DUI.db.actionbars end,{label=spec.label,position=true,
+                active=function() return container:IsVisible() end,
+                related=function()
+                    local result={}
+                    if spec.key=="main" then
+                        for _,frame in pairs({ActionBarUpButton,ActionBarDownButton,MainMenuExpBar,ReputationWatchBar,MainMenuBarOverlayFrame,group.pageHost}) do result[#result+1]=frame end
+                    end
+                    for _,slot in ipairs(group.slots) do for _,button in ipairs(slot.buttons) do result[#result+1]=button end end
+                    for _,panel in ipairs(group.panels) do result[#result+1]=panel end
+                    return result
+                end})
+            container:HookScript("OnShow",function()
+                DUI.Call(Bars.Sync)
+            end)
+            container:HookScript("OnHide",function() DUI.Call(Bars.Sync) end)
+        end
+    end
+    Bars.BuildAux()
+    if KeyRingButton then
+        KeyRingButton:HookScript("OnShow",Bars.RequestAux);KeyRingButton:HookScript("OnHide",Bars.RequestAux)
+    end
+    for _,name in ipairs({"UpdateMicroButtons","CharacterMicroButton_SetNormal","CharacterMicroButton_SetPushed","PVPMicroButton_SetNormal","PVPMicroButton_SetPushed"}) do
+        if type(_G[name])=="function" then
+            hooksecurefunc(name,Bars.RequestAux)
+        end
+    end
+    if type(PaperDollItemSlotButton_Update)=="function" then
+        hooksecurefunc("PaperDollItemSlotButton_Update",function(button) DUI.Call(Bars.Skin,button) end)
+    end
+    if BonusActionBarFrame then
+        BonusActionBarFrame:HookScript("OnShow",function() DUI.Call(Bars.Sync) end)
+        BonusActionBarFrame:HookScript("OnHide",function() DUI.Call(Bars.Sync) end)
+    end
+    if type(ReputationWatchBar_Update)=="function" then
+        hooksecurefunc("ReputationWatchBar_Update",function()
+            DUI.AfterCombat("bar-progress",function() if Bars.groups[1] then Bars.Progress(Bars.groups[1].root) end end)
+        end)
+    end
+    for _,name in ipairs({"PetActionBar_Update","ShapeshiftBar_Update","PossessBar_Update"}) do
+        if type(_G[name])=="function" then
+            hooksecurefunc(name,function()
+                for button in pairs(Bars.buttons) do DUI.Call(Bars.Skin,button) end
+                DUI.AfterCombat("bar-discover",function() Bars.Refresh();DUI.Movers.Refresh() end)
+            end)
+        end
+    end
+    hooksecurefunc("ActionButton_Update",function(button) DUI.Call(Bars.Skin,button);DUI.Call(Bars.Sync) end)
+    hooksecurefunc("ActionButton_UpdateHotkeys",function(button) DUI.Call(Bars.Skin,button) end)
+    hooksecurefunc("ActionButton_ShowGrid",function(button) Bars.grid[button]=true;DUI.Call(Bars.Skin,button);DUI.Call(Bars.Sync) end)
+    hooksecurefunc("ActionButton_HideGrid",function(button) Bars.grid[button]=nil;DUI.Call(Bars.Skin,button);DUI.Call(Bars.Sync) end)
+end
+DUI.RegisterModule("ActionBars",Bars)

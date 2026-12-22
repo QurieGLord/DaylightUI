@@ -1,0 +1,302 @@
+local _,DUI=...
+local Map={art={},fonts={},originals={},members={},labels={},hooks={},targets={},iconState={}}
+DUI.Map=Map
+local place
+local function save(frame)
+    if not frame or Map.originals[frame] then return end
+    local points={};for i=1,frame:GetNumPoints() do points[i]={frame:GetPoint(i)} end
+    Map.originals[frame]={parent=frame:GetParent(),points=points,width=frame:GetWidth(),height=frame:GetHeight(),
+        level=frame:GetFrameLevel(),scale=frame:GetScale(),strata=frame:GetFrameStrata(),backdrop=frame:GetBackdrop(),
+        mouse=frame.IsMouseEnabled and frame:IsMouseEnabled()}
+end
+local function restore(frame)
+    local saved=Map.originals[frame];if not saved then return end
+    frame.duiEnabled=false;DUI.Style.HideRound(frame)
+    frame:SetParent(saved.parent);frame:ClearAllPoints()
+    for _,point in ipairs(saved.points) do frame:SetPoint(unpack(point)) end
+    frame:SetSize(saved.width,saved.height);frame:SetScale(saved.scale)
+    frame:SetFrameStrata(saved.strata);frame:SetFrameLevel(saved.level);frame:SetBackdrop(saved.backdrop)
+    if saved.mouse~=nil then frame:EnableMouse(saved.mouse) end
+    if Map.labels[frame] then Map.labels[frame]:Hide() end
+    local iconState=Map.iconState[frame]
+    if iconState then
+        iconState.icon:ClearAllPoints()
+        for _,point in ipairs(iconState.points) do iconState.icon:SetPoint(unpack(point)) end
+        iconState.icon:SetSize(iconState.width,iconState.height)
+        iconState.icon:SetTexCoord(unpack(iconState.coords))
+    end
+end
+local function managedPlace(button,parent,point,relative,x,y)
+    Map.targets[button]={parent=parent,point=point,relative=relative,x=x,y=y}
+    place(button,parent,point,relative,x,y,24,24)
+    if not Map.iconState[button] then
+        local icon=button.icon or _G[button:GetName().."Icon"]
+        if icon then
+            local points={};for i=1,icon:GetNumPoints() do points[i]={icon:GetPoint(i)} end
+            Map.iconState[button]={icon=icon,width=icon:GetWidth(),height=icon:GetHeight(),points=points,coords={icon:GetTexCoord()}}
+        end
+    end
+    local state=Map.iconState[button]
+    if state then
+        for _,region in ipairs({button:GetRegions()}) do
+            if region~=state.icon and not region.duiOwned then
+                if Map.art[region]==nil then Map.art[region]={alpha=region:GetAlpha(),shown=region:IsShown()} end
+                region:SetAlpha(0)
+            end
+        end
+        local b=DUI.db.minimap.border
+        state.icon:ClearAllPoints();state.icon:SetPoint("TOPLEFT",button,"TOPLEFT",b,-b)
+        state.icon:SetPoint("BOTTOMRIGHT",button,"BOTTOMRIGHT",-b,b)
+        state.icon:SetTexCoord(0.08,0.92,0.08,0.92)
+    end
+    button:SetFrameLevel(math.max(button:GetFrameLevel(),parent:GetFrameLevel()+4))
+    button.duiEnabled=true;DUI.Style.Shell(button,function() return DUI.db.minimap.border end,5)
+end
+place=function(frame,parent,point,relative,x,y,width,height)
+    if not frame then return end
+    save(frame);frame:SetParent(parent);frame:SetScale(1);frame:ClearAllPoints()
+    frame:SetPoint(point,parent,relative,x,y);frame:SetSize(width,height)
+    frame:SetFrameStrata("MEDIUM");DUI.Style.LiftContent(frame)
+end
+local function hideArt(object)
+    if not object then return end
+    if Map.art[object]==nil then Map.art[object]={alpha=object:GetAlpha(),shown=object:IsShown()} end
+    object:SetAlpha(0)
+end
+local function skin(button,label,file)
+    if not button then return end
+    save(button);button.duiEnabled=true
+    DUI.Style.LiftContent(button)
+    for _,region in ipairs({button:GetRegions()}) do
+        if not region.duiOwned then hideArt(region) end
+    end
+    if button.eye then hideArt(button.eye) end
+    DUI.Style.Shell(button,function() return DUI.db.minimap.border end,5)
+    if not Map.labels[button] then
+        if file then
+            local icon=button:CreateTexture(nil,"ARTWORK");icon.duiOwned=true
+            icon:SetSize(13,13);icon:SetPoint("CENTER",button,"CENTER");Map.labels[button]=icon
+        else
+            local text=DUI.Style.Text(button,11,"CENTER");text.duiOwned=true
+            text:SetPoint("CENTER",button,"CENTER");Map.labels[button]=text
+        end
+    end
+    local content=Map.labels[button]
+    if file then content:SetTexture(DUI.media..file) else content:SetText(label) end
+    content:Show()
+    if not Map.hooks[button] then
+        button:HookScript("OnShow",function() Map.Request() end)
+        Map.hooks[button]=true
+    end
+end
+local function addonButton(button)
+    if not button.GetObjectType then return false end
+    local kind,name=button:GetObjectType(),button:GetName()
+    local clickable=kind=="Button" or kind=="CheckButton" or
+        (kind=="Frame" and (button:GetScript("OnMouseUp") or button:GetScript("OnMouseDown")))
+    if not clickable or not name then return false end
+    if name:match("^DaylightUI") or name:match("^MiniMap") or name:match("^Minimap") then return false end
+    return name~="GameTimeFrame" and name~="TimeManagerClockButton"
+end
+function Map.Discover()
+    for _,parent in ipairs({Minimap,MinimapBackdrop,MinimapCluster}) do
+        if parent then
+            for _,child in ipairs({parent:GetChildren()}) do
+                if addonButton(child) then
+                    save(child);Map.members[child]=true
+                    if not Map.hooks[child] then child:HookScript("OnShow",function() Map.Request() end);Map.hooks[child]=true end
+                    if not child.duiMapAnchorHook then
+                        hooksecurefunc(child,"SetPoint",function(self)
+                            local target=Map.targets[self]
+                            if not target or not DUI.db.minimap.enabled or Map.updating or Map.enforcing then return end
+                            if InCombatLockdown() and self:IsProtected() then Map.Request();return end
+                            Map.enforcing=true
+                            local ok,err=pcall(function()
+                                self:SetParent(target.parent);self:ClearAllPoints()
+                                self:SetPoint(target.point,target.parent,target.relative,target.x,target.y)
+                                self:SetSize(24,24)
+                            end)
+                            Map.enforcing=false
+                            if not ok then DUI.Call(error,err) end
+                        end)
+                        child.duiMapAnchorHook=true
+                    end
+                end
+            end
+        end
+    end
+end
+function Map.LayoutAddons()
+    local list={}
+    for button in pairs(Map.members) do
+        if button:IsShown() then list[#list+1]=button end
+    end
+    table.sort(list,function(a,b) return a:GetName()<b:GetName() end)
+    local size=DUI.db.minimap.size
+    local columns=math.max(1,math.min(5,math.floor((size-16)/30)))
+    local rows=math.max(1,math.ceil(#list/columns))
+    local width=math.max(100,columns*30+16)
+    Map.drawer:SetSize(width,40+rows*30)
+    local capacity=math.max(1,math.floor(size/28))
+    local outerColumns=math.ceil(math.ceil(#list/2)/capacity)
+    Map.gutter=(DUI.db.minimap.collectAddons or #list==0) and 4 or 32+math.max(0,outerColumns-1)*28
+    for i,button in ipairs(list) do
+        if DUI.db.minimap.collectAddons then
+            local row=math.floor((i-1)/columns)
+            local count=math.min(columns,#list-row*columns)
+            local start=(width-(count*24+(count-1)*6))/2
+            managedPlace(button,Map.drawer,"TOPLEFT","TOPLEFT",start+((i-1)%columns)*30,-34-row*30)
+        else
+            local left=i%2==0
+            local sideCount=math.floor((#list+(left and 0 or 1))/2)
+            local sideIndex=math.floor((i-1)/2)
+            local column=math.floor(sideIndex/capacity)
+            local row=sideIndex%capacity
+            local count=math.min(capacity,sideCount-column*capacity)
+            local y=count==1 and -size/2 or -12-row*(size-24)/(count-1)
+            local x=left and -18-column*28 or size+18+column*28
+            managedPlace(button,Minimap,"CENTER","TOPLEFT",x,y)
+        end
+    end
+    Map.drawerTitle:SetText(#list>0 and "Аддоны" or "Нет кнопок")
+    if not DUI.db.minimap.collectAddons then Map.drawer:Hide() end
+end
+local function apply()
+    if not Minimap or not Map.saved then return end
+    local cfg=DUI.db.minimap
+    if not cfg.enabled then
+        Map.targets={}
+        for frame in pairs(Map.originals) do restore(frame) end
+        Minimap:SetMaskTexture("Textures\\MinimapMask")
+        for object,state in pairs(Map.art) do object:SetAlpha(state.alpha) end
+        for text,font in pairs(Map.fonts) do text:SetFont(unpack(font)) end
+        if MinimapZoneText and Map.zonePoints then
+            MinimapZoneText:ClearAllPoints()
+            for _,point in ipairs(Map.zonePoints) do MinimapZoneText:SetPoint(unpack(point)) end
+            MinimapZoneText:SetWidth(Map.zoneWidth)
+        end
+        Map.panel:Hide();Map.toolbar:Hide();Map.queuebar:Hide();Map.drawer:Hide()
+        Map.clock:Hide()
+        if DUI.Buffs then DUI.Buffs.Layout() end
+        return
+    end
+    DUI.Style.LiftContent(Minimap)
+    Minimap:SetSize(cfg.size,cfg.size);Minimap:SetMaskTexture(DUI.media.."minimap-mask.tga")
+    Map.panel:Show();Map.toolbar:Show();Map.queuebar:Show()
+    Map.panel:SetFrameLevel(Minimap:GetFrameLevel()-1);DUI.Style.Paint(Map.panel)
+    for _,name in ipairs({"MinimapBorder","MinimapBorderTop","MinimapCompassTexture","MinimapNorthTag"}) do hideArt(_G[name]) end
+    for text in pairs(Map.fonts) do text:SetFont(DUI.Style.font,11,"") end
+    if MinimapZoneTextButton then
+        place(MinimapZoneTextButton,Minimap,"BOTTOMLEFT","TOPLEFT",0,4,cfg.size-56,20)
+        MinimapZoneTextButton.duiEnabled=true;DUI.Style.Shell(MinimapZoneTextButton,function() return DUI.db.minimap.border end,5)
+        if MinimapZoneText then MinimapZoneText:ClearAllPoints();MinimapZoneText:SetPoint("CENTER",MinimapZoneTextButton,"CENTER");MinimapZoneText:SetWidth(cfg.size-64) end
+    end
+    if MiniMapMailFrame then place(MiniMapMailFrame,Minimap,"BOTTOMRIGHT","TOPRIGHT",-28,4,24,20);skin(MiniMapMailFrame,"@") end
+    if GameTimeFrame then place(GameTimeFrame,Minimap,"BOTTOMRIGHT","TOPRIGHT",0,4,24,20);skin(GameTimeFrame,date("%d")) end
+    Map.toolbar:SetSize(cfg.size,24);Map.queuebar:SetSize(cfg.size,24)
+    local tools={{root=MiniMapTracking,button=MiniMapTrackingButton,file="ui-search.tga"},
+        {root=MinimapZoomOut,button=MinimapZoomOut,label="−"},
+        {root=MinimapZoomIn,button=MinimapZoomIn,label="+"},
+        {root=MiniMapWorldMapButton,button=MiniMapWorldMapButton,file="ui-section-home.tga"}}
+    local x=0
+    for _,tool in ipairs(tools) do
+        if tool.root and tool.button then
+            place(tool.root,Map.toolbar,"TOPLEFT","TOPLEFT",x,0,24,24)
+            if tool.button~=tool.root then
+                save(tool.button);tool.button:SetSize(24,24)
+                for _,region in ipairs({tool.root:GetRegions()}) do if not region.duiOwned then hideArt(region) end end
+            end
+            skin(tool.button,tool.label,tool.file);x=x+28
+        end
+    end
+    Map.toggle:ClearAllPoints();Map.toggle:SetPoint("TOPRIGHT",Map.toolbar,"TOPRIGHT",0,0)
+    Map.toggle:SetSize(24,24)
+    local queues=0
+    local cell=(cfg.size-8)/3
+    for _,tool in ipairs({{button=MiniMapLFGFrame,label="Группа"},{button=MiniMapBattlefieldFrame,label="PvP"}}) do
+        if tool.button then
+            place(tool.button,Map.queuebar,"TOPLEFT","TOPLEFT",queues*(cell+4),0,cell,24)
+            skin(tool.button,tool.label)
+            if tool.button:IsShown() then queues=queues+1 end
+        end
+    end
+    if TimeManagerClockButton then
+        place(TimeManagerClockButton,Map.queuebar,"TOPRIGHT","TOPRIGHT",0,0,cell,24)
+        skin(TimeManagerClockButton,TimeManagerClockTicker and TimeManagerClockTicker:GetText() or date("%H:%M"))
+        Map.clock:Show()
+        if TimeManagerClockButton:IsShown() then queues=queues+1 end
+    end
+    Map.drawer:ClearAllPoints();Map.drawer:SetPoint("TOPRIGHT",queues>0 and Map.queuebar or Map.toolbar,"BOTTOMRIGHT",0,-4)
+    Map.Discover();Map.LayoutAddons()
+    local margin=cfg.margin or 16
+    local cluster=MinimapCluster or UIParent
+    if MinimapCluster then
+        save(MinimapCluster)
+        MinimapCluster:ClearAllPoints();MinimapCluster:SetPoint("TOPRIGHT",UIParent,"TOPRIGHT",-margin,-margin)
+        MinimapCluster:SetSize(cfg.size+Map.gutter*2,cfg.size+82)
+        MinimapCluster:EnableMouse(false)
+        DUI.Movers.Position("minimap",MinimapCluster)
+    end
+    Minimap:ClearAllPoints()
+    Minimap:SetPoint("TOPRIGHT",cluster,"TOPRIGHT",-Map.gutter-(MinimapCluster and 0 or margin),-26-(MinimapCluster and 0 or margin))
+    if DUI.Buffs then DUI.Buffs.Layout() end
+end
+function Map.Refresh()
+    if Map.updating then return end
+    Map.updating=true
+    local ok,err=pcall(apply)
+    Map.updating=false
+    if not ok then error(err) end
+    DUI.Movers.Refresh()
+end
+function Map.Request()
+    if not Map.saved or Map.updating then return end
+    Map.runner:SetScript("OnUpdate",function(self)
+        self:SetScript("OnUpdate",nil)
+        DUI.AfterCombat("minimap-layout",Map.Refresh)
+    end)
+end
+function Map.Build()
+    if not Minimap then return end
+    save(Minimap);Map.saved=Map.originals[Minimap]
+    for _,name in ipairs({"GameTimeFrame","MiniMapTracking","MiniMapTrackingButton","MinimapZoomOut","MinimapZoomIn", "MiniMapWorldMapButton", "MiniMapLFGFrame", "MiniMapBattlefieldFrame", "MinimapZoneTextButton", "TimeManagerClockButton","MiniMapMailFrame","MinimapCluster","ConsolidatedBuffs"}) do save(_G[name]) end
+    if MinimapCluster then DUI.Movers.Register("minimap",MinimapCluster,function() return DUI.db.minimap end,{label="Миникарта",position=true}) end
+    Map.Discover()
+    DUI.Style.LiftContent(Minimap)
+    Map.runner=CreateFrame("Frame")
+    local panel=CreateFrame("Frame",nil,Minimap);panel:SetFrameLevel(Minimap:GetFrameLevel()-1)
+    panel:SetPoint("TOPLEFT",Minimap,"TOPLEFT",-2,2);panel:SetPoint("BOTTOMRIGHT",Minimap,"BOTTOMRIGHT",2,-2)
+    panel:EnableMouse(false);DUI.Style.Shell(panel,function() return DUI.db.minimap.border end,8);Map.panel=panel
+    for _,name in ipairs({"MinimapZoneText","GameTimeFrameText"}) do
+        local text=_G[name];if text then Map.fonts[text]={text:GetFont()} end
+    end
+    if MinimapZoneText then
+        Map.zoneWidth=MinimapZoneText:GetWidth();Map.zonePoints={}
+        for i=1,MinimapZoneText:GetNumPoints() do Map.zonePoints[i]={MinimapZoneText:GetPoint(i)} end
+    end
+    Map.clock=CreateFrame("Frame",nil,Minimap)
+    local elapsed=0
+    Map.clock:SetScript("OnUpdate",function(_,dt)
+        elapsed=elapsed+dt;if elapsed<1 then return end;elapsed=0
+        local text=TimeManagerClockButton and Map.labels[TimeManagerClockButton]
+        if text then text:SetText(TimeManagerClockTicker and TimeManagerClockTicker:GetText() or date("%H:%M")) end
+        if GameTimeFrame and Map.labels[GameTimeFrame] then Map.labels[GameTimeFrame]:SetText(date("%d")) end
+    end)
+    Map.clock:Hide()
+    Map.toolbar=CreateFrame("Frame",nil,Minimap);Map.toolbar:SetFrameStrata("MEDIUM")
+    Map.toolbar:SetPoint("TOPLEFT",Minimap,"BOTTOMLEFT",0,-4)
+    Map.queuebar=CreateFrame("Frame",nil,Minimap);Map.queuebar:SetFrameStrata("MEDIUM")
+    Map.queuebar:SetPoint("TOPLEFT",Map.toolbar,"BOTTOMLEFT",0,-4)
+    Map.drawer=CreateFrame("Frame","DaylightUI335MinimapDrawer",Minimap);Map.drawer:SetFrameStrata("MEDIUM")
+    table.insert(UISpecialFrames,Map.drawer:GetName())
+    Map.drawer:SetClampedToScreen(true);Map.drawer:EnableMouse(true)
+    DUI.Style.Shell(Map.drawer,function() return DUI.db.minimap.border end,7)
+    Map.drawerTitle=DUI.Style.Text(Map.drawer,12);Map.drawerTitle:SetPoint("TOPLEFT",Map.drawer,"TOPLEFT",10,-10)
+    Map.drawer:Hide()
+    Map.toggle=DUI.Style.Button(Map.toolbar,"...",24,function()
+        if Map.drawer:IsShown() then Map.drawer:Hide() else Map.drawer:Show();Map.Request() end
+    end)
+    Map.toggle.duiBorder=function() return DUI.db.minimap.border end
+    DUI.On("ADDON_LOADED",Map.Request)
+end
+DUI.RegisterModule("Minimap",Map)
