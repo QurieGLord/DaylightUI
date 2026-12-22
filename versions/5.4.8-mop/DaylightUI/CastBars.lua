@@ -87,7 +87,8 @@ function Casts.Refresh()
         local anchor=DUI.UnitFrames.roots[unit]
         local width=cfg.attach and anchor and anchor:GetWidth() or cfg.width
         f:SetSize(width,cfg.height);f:ClearAllPoints()
-        if cfg.attach and anchor then f:SetPoint("TOPLEFT",anchor,"BOTTOMLEFT",0,-8)
+        local extraY=unit=="player" and DUI.UnitFrames.ClassPowerHeight and DUI.UnitFrames.ClassPowerHeight() or 0
+        if cfg.attach and anchor then f:SetPoint("TOPLEFT",anchor,"BOTTOMLEFT",0,-8-extraY)
         else
             f:SetPoint("CENTER",UIParent,"CENTER",0,unit=="player" and -250 or unit=="target" and -290 or unit=="focus" and -330 or -370)
             DUI.Movers.Position("cast_"..unit,f)

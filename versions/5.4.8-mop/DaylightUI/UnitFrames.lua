@@ -317,6 +317,179 @@ local function park(frame, wanted)
     end
 end
 
+local runeColors = {
+    [1] = {0.88, 0.24, 0.28}, -- Blood
+    [2] = {0.32, 0.82, 0.36}, -- Unholy
+    [3] = {0.26, 0.72, 0.96}, -- Frost
+    [4] = {0.74, 0.44, 0.94}, -- Death
+}
+
+local function detectClassPower()
+    local _, class = UnitClass("player")
+    if class == "MONK" then
+        local maxChi = UnitPowerMax("player", SPELL_POWER_CHI or 12) or 0
+        if maxChi > 0 then
+            return "segments", maxChi, UnitPower("player", SPELL_POWER_CHI or 12) or 0, {0.00, 0.94, 0.60}, 1
+        end
+    elseif class == "PALADIN" then
+        local maxHP = UnitPowerMax("player", SPELL_POWER_HOLY_POWER or 9) or 0
+        if maxHP > 0 then
+            return "segments", maxHP, UnitPower("player", SPELL_POWER_HOLY_POWER or 9) or 0, {0.96, 0.84, 0.30}, 1
+        end
+    elseif class == "PRIEST" then
+        local maxOrbs = UnitPowerMax("player", SPELL_POWER_SHADOW_ORBS or 13) or 0
+        if maxOrbs > 0 then
+            return "segments", maxOrbs, UnitPower("player", SPELL_POWER_SHADOW_ORBS or 13) or 0, {0.66, 0.36, 0.96}, 1
+        end
+    elseif class == "WARLOCK" then
+        local spec = GetSpecialization and GetSpecialization()
+        if spec == 3 then -- Destruction: Burning Embers (partial 0..10 per ember)
+            local maxE = UnitPowerMax("player", SPELL_POWER_BURNING_EMBERS or 14, true) or 0
+            local curE = UnitPower("player", SPELL_POWER_BURNING_EMBERS or 14, true) or 0
+            if maxE > 0 then return "segments", math.max(1, math.floor(maxE / 10)), curE, {0.96, 0.44, 0.14}, 10 end
+        elseif spec == 2 then -- Demonology: Demonic Fury
+            local maxF = UnitPowerMax("player", SPELL_POWER_DEMONIC_FURY or 15) or 0
+            if maxF > 0 then return "bar", maxF, UnitPower("player", SPELL_POWER_DEMONIC_FURY or 15) or 0, {0.62, 0.32, 0.94}, 1 end
+        else -- Affliction: Soul Shards
+            local maxS = UnitPowerMax("player", SPELL_POWER_SOUL_SHARDS or 7) or 0
+            if maxS > 0 then return "segments", maxS, UnitPower("player", SPELL_POWER_SOUL_SHARDS or 7) or 0, {0.64, 0.35, 0.92}, 1 end
+        end
+    elseif class == "DEATHKNIGHT" then
+        if GetRuneCooldown then return "runes", 6, 0, {0.3, 0.7, 0.95}, 1 end
+    elseif class == "DRUID" then
+        local spec = GetSpecialization and GetSpecialization()
+        if spec == 1 and UnitPowerMax("player", SPELL_POWER_ECLIPSE or 8) > 0 then
+            return "eclipse", 200, (UnitPower("player", SPELL_POWER_ECLIPSE or 8) or 0) + 100, {0.32, 0.64, 0.96}, 1
+        end
+        if GetComboPoints then
+            local cp = GetComboPoints("player", "target") or 0
+            if cp > 0 then return "segments", 5, cp, {0.96, 0.56, 0.22}, 1 end
+        end
+    elseif class == "ROGUE" then
+        if GetComboPoints then
+            return "segments", 5, GetComboPoints("player", "target") or 0, {0.96, 0.46, 0.22}, 1
+        end
+    end
+    return nil
+end
+
+function UF.ClassPowerHeight()
+    return (UF.classPower and UF.classPower:IsShown()) and 14 or 0
+end
+
+function UF.UpdateClassPower()
+    local cp = UF.classPower
+    if not cp or not DUI.db then return end
+    if not DUI.db.units.player.enabled or not UF.playerFrame then cp:Hide(); return end
+    local mode, maxVal, curVal, col, step = detectClassPower()
+    if not mode then
+        if cp:IsShown() then cp:Hide(); if DUI.CastBars then DUI.CastBars.Refresh() end end
+        return
+    end
+    local wasShown = cp:IsShown()
+    local cfg = DUI.db.units.player
+    local scale = DUI.db.general.scale
+    local w = cfg.width * scale
+    local h = 10
+    cp:SetSize(w, h)
+    cp:ClearAllPoints()
+    cp:SetPoint("TOPLEFT", UF.roots.player, "BOTTOMLEFT", 0, -4)
+    cp:Show()
+    Style.Paint(cp)
+    local pad, gap = 2, 2
+    local innerW = math.max(10, w - pad * 2)
+    local innerH = math.max(4, h - pad * 2)
+    local th = Style.Theme()
+    if mode == "segments" or mode == "runes" then
+        local count = math.max(1, math.min(6, maxVal))
+        local segW = (innerW - gap * (count - 1)) / count
+        local now = GetTime()
+        for i = 1, 6 do
+            local seg = cp.segments[i]
+            if i <= count then
+                seg:ClearAllPoints()
+                seg:SetPoint("TOPLEFT", cp, "TOPLEFT", pad + (i - 1) * (segW + gap), -pad)
+                seg:SetSize(segW, innerH)
+                seg.bg:SetVertexColor(th.deepBg[1], th.deepBg[2], th.deepBg[3], 0.92)
+                if mode == "runes" then
+                    local start, duration, ready = GetRuneCooldown(i)
+                    local rtype = GetRuneType and GetRuneType(i) or 1
+                    local rc = runeColors[rtype] or col
+                    seg:SetMinMaxValues(0, 1)
+                    if ready or not start or not duration or duration <= 0 then
+                        seg:SetValue(1)
+                        seg:SetStatusBarColor(rc[1], rc[2], rc[3], 1)
+                    else
+                        local frac = math.max(0, math.min(1, (now - start) / duration))
+                        seg:SetValue(frac)
+                        seg:SetStatusBarColor(rc[1] * 0.55, rc[2] * 0.55, rc[3] * 0.55, 0.85)
+                    end
+                else
+                    seg:SetMinMaxValues(0, step)
+                    local filled = math.max(0, math.min(step, curVal - (i - 1) * step))
+                    seg:SetValue(filled)
+                    if filled >= step then
+                        seg:SetStatusBarColor(col[1], col[2], col[3], 1)
+                    elseif filled > 0 then
+                        seg:SetStatusBarColor(col[1] * 0.72, col[2] * 0.72, col[3] * 0.72, 0.9)
+                    else
+                        seg:SetStatusBarColor(col[1], col[2], col[3], 0)
+                    end
+                end
+                seg:Show()
+            else
+                seg:Hide()
+            end
+        end
+        cp.single:Hide()
+    else
+        for i = 1, 6 do cp.segments[i]:Hide() end
+        local bar = cp.single
+        bar:ClearAllPoints()
+        bar:SetPoint("TOPLEFT", cp, "TOPLEFT", pad, -pad)
+        bar:SetSize(innerW, innerH)
+        bar.bg:SetVertexColor(th.deepBg[1], th.deepBg[2], th.deepBg[3], 0.92)
+        bar:SetMinMaxValues(0, math.max(1, maxVal))
+        bar:SetValue(curVal)
+        if mode == "eclipse" then
+            local isSolar = curVal >= 100
+            bar:SetStatusBarColor(isSolar and 0.96 or 0.30, isSolar and 0.74 or 0.62, isSolar and 0.22 or 0.96, 1)
+        else
+            bar:SetStatusBarColor(col[1], col[2], col[3], 1)
+        end
+        bar:Show()
+    end
+    if not wasShown and DUI.CastBars then DUI.CastBars.Refresh() end
+end
+
+local function createClassPower()
+    local cp = CreateFrame("Frame", "DaylightUI548ClassPower", UIParent)
+    cp:SetFrameStrata("LOW")
+    cp:SetFrameLevel(12)
+    cp:EnableMouse(false)
+    cp.duiEnabled = true
+    Style.Shell(cp, 1, 3)
+    cp.segments = {}
+    for i = 1, 6 do
+        local seg = CreateFrame("StatusBar", nil, cp)
+        seg:SetStatusBarTexture(DUI.media .. "bar-center.tga")
+        seg.bg = seg:CreateTexture(nil, "BACKGROUND")
+        seg.bg:SetTexture(Style.white)
+        seg.bg:SetAllPoints(seg)
+        seg:Hide()
+        cp.segments[i] = seg
+    end
+    local single = CreateFrame("StatusBar", nil, cp)
+    single:SetStatusBarTexture(DUI.media .. "bar-center.tga")
+    single.bg = single:CreateTexture(nil, "BACKGROUND")
+    single.bg:SetTexture(Style.white)
+    single.bg:SetAllPoints(single)
+    single:Hide()
+    cp.single = single
+    cp:Hide()
+    UF.classPower = cp
+end
+
 function UF.Refresh()
     local scale = DUI.db.general.scale
     for _, key in ipairs(keys) do
@@ -354,17 +527,22 @@ function UF.Refresh()
     park(TargetFrame, replace and DUI.db.units.target.enabled)
     park(FocusFrame, replace and DUI.db.units.focus.enabled)
     park(PetFrame, replace and DUI.db.units.pet.enabled)
-    -- Keep class resources visible when the stock player frame is parked.
-    for _, resource in ipairs({"RuneFrame", "TotemFrame", "PaladinPowerBar", "EclipseBarFrame",
+    -- Park stock class resource bars when our integrated classPower replaces them.
+    local replaceClass = replace and DUI.db.units.player.enabled
+    for _, resource in ipairs({"RuneFrame", "PaladinPowerBar", "EclipseBarFrame",
         "ShardBarFrame", "PriestBarFrame", "MonkHarmonyBar", "WarlockPowerFrame"}) do
-        local frame = _G[resource]
-        if frame and UF.originals[PlayerFrame] then
-            if not frame.duiParent then frame.duiParent = frame:GetParent() end
-            frame:SetParent(UIParent)
-        elseif frame and frame.duiParent then
-            frame:SetParent(frame.duiParent); frame.duiParent = nil
+        park(_G[resource], replaceClass)
+    end
+    -- Keep TotemFrame visible when stock PlayerFrame is parked
+    if _G.TotemFrame then
+        if UF.originals[PlayerFrame] then
+            if not TotemFrame.duiParent then TotemFrame.duiParent = TotemFrame:GetParent() end
+            TotemFrame:SetParent(UIParent)
+        elseif TotemFrame.duiParent then
+            TotemFrame:SetParent(TotemFrame.duiParent); TotemFrame.duiParent = nil
         end
     end
+    UF.UpdateClassPower()
     for i = 1, 4 do park(_G["PartyMemberFrame" .. i], replace and DUI.db.units.party.enabled) end
     UF.SetPreview(UF.preview)
 end
@@ -387,18 +565,21 @@ function UF.Build()
         local count = key == "raid" and 40 or key == "party" and 4 or 1
         for i = 1, count do
             local unit = (key == "raid" or key == "party") and key .. i or key
-            create(key, unit, root, false)
+            local created = create(key, unit, root, false)
+            if unit == "player" then UF.playerFrame = created end
             if key ~= "raid" or i <= 10 then create(key, unit, root, true) end
         end
     end
+    createClassPower()
     local elapsed = 0
     local poll = CreateFrame("Frame")
     poll:SetScript("OnUpdate", function(_, delta)
         elapsed = elapsed + delta
-        if elapsed < 0.2 then return end
+        if elapsed < 0.15 then return end
         elapsed = 0
-        -- Also catches target-of-target changes and connection/range state.
+        -- Also catches target-of-target changes, range, and rune cooldowns.
         for _, frame in ipairs(UF.frames) do UF.Update(frame) end
+        UF.UpdateClassPower()
     end)
 end
 
@@ -409,12 +590,17 @@ local function event(_, unit)
     end
 end
 for _, name in ipairs({"UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER", "UNIT_MAXPOWER",
-    "UNIT_DISPLAYPOWER", "UNIT_NAME_UPDATE", "UNIT_PORTRAIT_UPDATE", "UNIT_AURA", "UNIT_FLAGS"}) do
-    DUI.On(name, event)
+    "UNIT_POWER_FREQUENT", "UNIT_DISPLAYPOWER", "UNIT_NAME_UPDATE", "UNIT_PORTRAIT_UPDATE",
+    "UNIT_AURA", "UNIT_FLAGS", "UNIT_COMBO_POINTS"}) do
+    DUI.On(name, function(ev, unit)
+        event(ev, unit)
+        if not unit or unit == "player" then UF.UpdateClassPower() end
+    end)
 end
 for _, name in ipairs({"PLAYER_TARGET_CHANGED", "PLAYER_FOCUS_CHANGED", "GROUP_ROSTER_UPDATE",
-    "RAID_TARGET_UPDATE", "PLAYER_ENTERING_WORLD"}) do
-    DUI.On(name, function() event() end)
+    "RAID_TARGET_UPDATE", "PLAYER_ENTERING_WORLD", "PLAYER_TALENT_UPDATE",
+    "ACTIVE_TALENT_GROUP_CHANGED", "UPDATE_SHAPESHIFT_FORM", "RUNE_POWER_UPDATE", "RUNE_TYPE_UPDATE"}) do
+    DUI.On(name, function() event(); UF.UpdateClassPower() end)
 end
 DUI.On("PLAYER_REGEN_DISABLED", function() UF.SetPreview(false) end)
 DUI.RegisterModule("UnitFrames", UF)
