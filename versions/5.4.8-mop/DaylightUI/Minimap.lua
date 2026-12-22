@@ -90,12 +90,13 @@ local function skin(button,label,file)
     end
 end
 local function addonButton(button)
-    if not button.GetObjectType then return false end
+    if not button or not button.GetObjectType then return false end
     local kind,name=button:GetObjectType(),button:GetName()
     local clickable=kind=="Button" or kind=="CheckButton" or
         (kind=="Frame" and (button:GetScript("OnMouseUp") or button:GetScript("OnMouseDown")))
     if not clickable or not name then return false end
-    if name:match("^DaylightUI") or name:match("^MiniMap") or name:match("^Minimap") or name:match("^MBF") or name:match("^QueueStatus") then return false end
+    if name:match("^DaylightUI") or name:match("^MiniMap") or name:match("^Minimap$") or name:match("^MinimapZoom") or name:match("^MinimapZone") or name:match("^QueueStatus") then return false end
+    if name=="MinimapButtonFrame" or name=="MinimapButtonFrameDragButton" or name=="MBFRestoreButtonFrame" then return false end
     return name~="GameTimeFrame" and name~="TimeManagerClockButton"
 end
 function Map.SkinMBF()
@@ -143,12 +144,22 @@ function Map.SkinMBF()
     end
 end
 function Map.Discover()
-    -- If MinimapButtonFrame is active, let MBF manage minimap addon icons and skin MBF instead.
-    if _G.MinimapButtonFrame and DUI.db.minimap.mbf then
+    local cfg=DUI.db.minimap
+    -- Collect addon minimap buttons from Minimap, MinimapBackdrop, MinimapCluster,
+    -- AND from MinimapButtonFrame if MBF grabbed them before us when collectAddons is on.
+    local parents={Minimap,MinimapBackdrop,MinimapCluster}
+    if cfg.collectAddons and _G.MinimapButtonFrame then
+        table.insert(parents,_G.MinimapButtonFrame)
+        -- Hide MBF's floating container when our built-in drawer owns addon icons
+        if cfg.enabled then
+            _G.MinimapButtonFrame:Hide()
+            if _G.MBFRestoreButtonFrame then _G.MBFRestoreButtonFrame:Hide() end
+        end
+    elseif _G.MinimapButtonFrame and cfg.mbf then
         Map.SkinMBF()
         return
     end
-    for _,parent in ipairs({Minimap,MinimapBackdrop,MinimapCluster}) do
+    for _,parent in ipairs(parents) do
         if parent then
             for _,child in ipairs({parent:GetChildren()}) do
                 if addonButton(child) then
@@ -170,6 +181,18 @@ function Map.Discover()
                         end)
                         child.duiMapAnchorHook=true
                     end
+                end
+            end
+        end
+    end
+    -- Also catch late-registered LibDBIcon buttons directly via global LibStub
+    if LibStub then
+        local ok,dbi=pcall(LibStub,"LibDBIcon-1.0",true)
+        if ok and dbi and dbi.objects then
+            for _,button in pairs(dbi.objects) do
+                if addonButton(button) and not Map.members[button] then
+                    save(button);Map.members[button]=true
+                    if not Map.hooks[button] then button:HookScript("OnShow",function() Map.Request() end);Map.hooks[button]=true end
                 end
             end
         end
@@ -347,5 +370,17 @@ function Map.Build()
     end)
     Map.toggle.duiBorder=function() return DUI.db.minimap.border end
     DUI.On("ADDON_LOADED",Map.Request)
+    DUI.On("PLAYER_ENTERING_WORLD",function()
+        -- Catch addon buttons created slightly after PLAYER_ENTERING_WORLD
+        local ticks=0
+        local scanner=CreateFrame("Frame")
+        scanner:SetScript("OnUpdate",function(self,dt)
+            ticks=ticks+dt
+            if ticks>=1.5 then
+                self:SetScript("OnUpdate",nil)
+                Map.Request()
+            end
+        end)
+    end)
 end
 DUI.RegisterModule("Minimap",Map)

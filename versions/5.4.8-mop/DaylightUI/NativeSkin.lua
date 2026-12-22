@@ -81,6 +81,23 @@ function Kit.New(config,request)
     function S:Decor(frame,except)
         if frame then for _,o in ipairs({frame:GetRegions()}) do if o:GetObjectType()=="Texture" and not self.owned[o] and o~=except then self:Alpha(o,0) end end end
     end
+    function S:StripChrome(frame)
+        if not frame then return end
+        self:Decor(frame);self:Backdrop(frame)
+        local name=frame:GetName()
+        for _,key in ipairs({"Bg","TopTileStreaks","TitleBg","Portrait","PortraitFrame","TopLeftCorner","TopRightCorner",
+            "BottomLeftCorner","BottomRightCorner","TopBorder","BottomBorder","LeftBorder","RightBorder","BtnCornerLeft",
+            "BtnCornerRight","ButtonBottomBorder","InsetBg","bg"}) do
+            local o=frame[key] or (name and _G[name..key])
+            if o and not self.owned[o] then self:Alpha(o,0) end
+        end
+        for _,key in ipairs({"Inset","LeftInset","RightInset","BottomInset","MoneyInset","MoneyBg","RoleInset","SideInset"}) do
+            local child=frame[key] or (name and _G[name..key])
+            if child and not self.owned[child] and child.GetRegions then
+                self:Decor(child);self:Backdrop(child)
+            end
+        end
+    end
     function S:Panel(frame,factor)
         if not frame then return end
         local p=self.panels[frame]

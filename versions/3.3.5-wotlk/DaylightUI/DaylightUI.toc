@@ -27,6 +27,7 @@ Talents.lua
 Meters.lua
 PVP.lua
 Character.lua
+SpellBook.lua
 Quests.lua
 Maps.lua
 Commerce.lua

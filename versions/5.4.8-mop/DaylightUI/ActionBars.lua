@@ -327,6 +327,7 @@ local microSpecs={
     {"QuestLogMicroButton","INV_Misc_Note_01"},{"GuildMicroButton","INV_Misc_GroupNeedMore"},
     {"PVPMicroButton","INV_Sword_04"},{"LFDMicroButton","INV_Misc_Eye_01"},
     {"CompanionsMicroButton","Ability_Mount_RidingHorse"},{"EJMicroButton","INV_Misc_Book_11"},
+    {"StoreMicroButton","INV_Misc_Coin_02"},
     {"MainMenuMicroButton","Trade_Engineering"},{"HelpMicroButton","INV_Misc_QuestionMark"},
 }
 function Bars.RequestAux()
@@ -373,7 +374,17 @@ function Bars.RefreshAux()
         for _,info in ipairs(group.buttons) do
             local button=info.button
             if cfg.enabled then
-                if info.owned then info.icon:Show() end
+                if info.owned then
+                    info.icon:Show()
+                    -- Hide all Blizzard micro-button stock textures & overlays (Guild tabard, portraits, tall 28x58 frames, flash)
+                    for _,region in ipairs({button:GetRegions()}) do
+                        if region:GetObjectType()=="Texture" and region~=info.icon then hideArt(region,true) end
+                    end
+                    for _,child in ipairs({button:GetChildren()}) do
+                        local cname=child:GetName() or ""
+                        if cname:find("Tabard") or cname:find("Flash") or cname:find("Download") then hideArt(child,true) end
+                    end
+                end
                 button:SetSize(size,size);button:SetHitRectInsets(0,0,0,0)
                 button:SetFrameLevel(button:GetParent():GetFrameLevel()+8)
                 button:ClearAllPoints();button:SetPoint("TOPLEFT",group.root,"TOPLEFT",2+column*(size+cfg.spacing),-2)
@@ -389,7 +400,9 @@ function Bars.RefreshAux()
             end
         end
     end
-    hideArt(MicroButtonPortrait,cfg.enabled);hideArt(PVPMicroButtonTexture,cfg.enabled);hideArt(MainMenuBarPerformanceBar,cfg.enabled)
+    for _,name in ipairs({"MicroButtonPortrait","PVPMicroButtonTexture","MainMenuBarPerformanceBar","MainMenuBarDownload","GuildMicroButtonTabard","GuildMicroButtonTabardBackground","GuildMicroButtonTabardEmblem","GuildMicroButtonTabardBorder","StoreMicroButtonAlert"}) do
+        hideArt(_G[name],cfg.enabled)
+    end
 end
 function Bars.Build()
     for _,spec in ipairs(specs) do
@@ -433,7 +446,7 @@ function Bars.Build()
     if KeyRingButton then
         KeyRingButton:HookScript("OnShow",Bars.RequestAux);KeyRingButton:HookScript("OnHide",Bars.RequestAux)
     end
-    for _,name in ipairs({"UpdateMicroButtons","CharacterMicroButton_SetNormal","CharacterMicroButton_SetPushed","PVPMicroButton_SetNormal","PVPMicroButton_SetPushed"}) do
+    for _,name in ipairs({"UpdateMicroButtons","MoveMicroButtons","UpdateMicroButtonsParent","CharacterMicroButton_SetNormal","CharacterMicroButton_SetPushed","PVPMicroButton_SetNormal","PVPMicroButton_SetPushed","MainMenuMicroButton_SetNormal","MainMenuMicroButton_SetPushed"}) do
         if type(_G[name])=="function" then
             hooksecurefunc(name,Bars.RequestAux)
         end

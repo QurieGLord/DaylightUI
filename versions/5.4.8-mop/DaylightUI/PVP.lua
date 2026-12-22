@@ -29,10 +29,7 @@ function P.SkinBlizzardPVP()
         ui:Reset()
         return
     end
-    ui:Decor(root)
-    ui:Backdrop(root)
-    ui:Alpha(_G.PVPUIFramePortrait, 0)
-    ui:Alpha(_G.PVPUIFramePortraitFrame, 0)
+    ui:StripChrome(root)
     local p = ui:Panel(root)
     if p then
         DUI.Style.FinishPanel(p, { enabled = DUI.db.pvp.embellish, intensity = .6, headerHeight = 44, glint = false })

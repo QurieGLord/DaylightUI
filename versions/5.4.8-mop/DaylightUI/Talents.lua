@@ -1,5 +1,5 @@
 local _, DUI = ...
-local T = { hooks = {}, watched = {}, runner = CreateFrame("Frame") }
+local T = { hooks = {}, watched = {}, selectedBg = {}, runner = CreateFrame("Frame") }
 DUI.Talents = T
 
 local function cfg()
@@ -16,16 +16,96 @@ local function watch(frame)
     frame:HookScript("OnShow", function() T.Request() end)
 end
 
+local function paintSelection(b, isSelected)
+    local glow = T.selectedBg[b]
+    if not glow then
+        glow = b:CreateTexture(nil, "BACKGROUND")
+        glow:SetTexture(DUI.Style.white)
+        glow:SetAllPoints(b)
+        ui.owned[glow] = true
+        T.selectedBg[b] = glow
+    end
+    if isSelected then
+        local c = DUI.db.general.accent
+        glow:SetVertexColor(c[1], c[2], c[3], 0.24)
+        glow:Show()
+    else
+        glow:Hide()
+    end
+end
+
 local function skinTalentButton(b)
     if not b then return end
-    ui:Decor(b)
+    local name = b:GetName()
+    local icon = b.icon or (name and _G[name .. "IconTexture"])
+    ui:Decor(b, icon)
+    ui:Backdrop(b)
     ui:Panel(b, .18)
-    local icon = b.icon or _G[b:GetName() .. "IconTexture"]
     if icon then
         ui:Coords(icon, .07, .93, .07, .93)
+        ui:Alpha(icon, 1)
     end
+    for _, key in ipairs({ "Slot", "Border", "Cover", "GlowFrame", "knownSelection", "learnSelection" }) do
+        local o = b[key] or (name and _G[name .. key])
+        if o and o ~= icon then ui:Alpha(o, 0) end
+    end
+    local selected = (b.knownSelection and b.knownSelection:IsShown()) or (b.learnSelection and b.learnSelection:IsShown())
+    paintSelection(b, selected)
     local hl = b.GetHighlightTexture and b:GetHighlightTexture()
     if hl then ui:Highlight(hl) end
+    local label = b.name or (name and _G[name .. "Name"])
+    if label then
+        local th = DUI.Style.Theme()
+        local c = DUI.db.general.accent
+        ui:Font(label, DUI.db.talents.fontSize)
+        ui:Color(label, selected and c[1] or th.text[1], selected and c[2] or th.text[2], selected and c[3] or th.text[3], 1)
+    end
+end
+
+local function skinSpecPanel(spec, maxButtons, prefix)
+    if not spec then return end
+    ui:StripChrome(spec)
+    for _, key in ipairs({ "bg", "bgLeft", "bgRight", "bgTop", "bgBottom", "bgTile" }) do
+        if spec[key] then ui:Alpha(spec[key], 0) end
+    end
+    local learn = _G[prefix .. "LearnButton"]
+    if learn then ui:Button(learn) end
+    local spellsScroll = spec.spellsScroll
+    if spellsScroll then
+        ui:StripChrome(spellsScroll)
+        ui:Panel(spellsScroll, .14)
+        if spellsScroll.child then
+            local child = spellsScroll.child
+            ui:Decor(child, child.specIcon)
+            if child.specIcon then ui:Coords(child.specIcon, .07, .93, .07, .93) end
+            if child.ring then ui:Alpha(child.ring, 0) end
+            local th = DUI.Style.Theme()
+            if child.specName then ui:Font(child.specName, DUI.db.talents.fontSize + 4); ui:Color(child.specName, th.text[1], th.text[2], th.text[3], 1) end
+            if child.description then ui:Font(child.description, DUI.db.talents.fontSize); ui:Color(child.description, th.muted[1], th.muted[2], th.muted[3], 1) end
+            if child.roleName then ui:Font(child.roleName, DUI.db.talents.fontSize); ui:Color(child.roleName, th.text[1], th.text[2], th.text[3], 1) end
+        end
+    end
+    for i = 1, maxButtons do
+        local sb = _G[prefix .. "SpecButton" .. i]
+        if sb then
+            ui:Decor(sb, sb.specIcon)
+            ui:Backdrop(sb)
+            ui:Panel(sb, .16)
+            if sb.ring then ui:Alpha(sb.ring, 0) end
+            if sb.bg then ui:Alpha(sb.bg, 0) end
+            if sb.selectedTex then ui:Alpha(sb.selectedTex, 0) end
+            if sb.specIcon then ui:Coords(sb.specIcon, .07, .93, .07, .93); ui:Alpha(sb.specIcon, 1) end
+            if sb.roleIcon then ui:Alpha(sb.roleIcon, 1) end
+            local isSel = sb.selected or (sb.selectedTex and sb.selectedTex:IsShown())
+            paintSelection(sb, isSel)
+            local th = DUI.Style.Theme()
+            local c = DUI.db.general.accent
+            if sb.name then
+                ui:Font(sb.name, DUI.db.talents.fontSize + 1)
+                ui:Color(sb.name, isSel and c[1] or th.text[1], isSel and c[2] or th.text[2], isSel and c[3] or th.text[3], 1)
+            end
+        end
+    end
 end
 
 function T.SkinTalents()
@@ -37,78 +117,69 @@ function T.SkinTalents()
         return
     end
     if not cfg().enabled then
+        for _, g in pairs(T.selectedBg) do g:Hide() end
         ui:Reset()
         return
     end
-    ui:Decor(root)
-    ui:Backdrop(root)
-    if _G.PlayerTalentFrameInset then ui:Decor(_G.PlayerTalentFrameInset) end
-    ui:Alpha(_G.PlayerTalentFramePortrait, 0)
-    ui:Alpha(_G.PlayerTalentFramePortraitFrame, 0)
+    ui:StripChrome(root)
     local p = ui:Panel(root)
     if p then
         DUI.Style.FinishPanel(p, { enabled = true, intensity = .55, headerHeight = 44, glint = false })
     end
     ui:Dress(root, 0)
+    if _G.PlayerTalentFrameTitleText then
+        local th = DUI.Style.Theme()
+        ui:Font(_G.PlayerTalentFrameTitleText, DUI.db.talents.fontSize + 2)
+        ui:Color(_G.PlayerTalentFrameTitleText, th.text[1], th.text[2], th.text[3], 1)
+    end
     if _G.PlayerTalentFrameCloseButton then
         ui:Place(_G.PlayerTalentFrameCloseButton, 22, 22, "TOPRIGHT", root, "TOPRIGHT", -8, -8)
         ui:Button(_G.PlayerTalentFrameCloseButton, "ui-close.tga")
     end
     if _G.PlayerTalentFrameActivateButton then ui:Button(_G.PlayerTalentFrameActivateButton) end
+    local activeTab = root.selectedTab or (PanelTemplates_GetSelectedTab and PanelTemplates_GetSelectedTab(root)) or 1
     for i = 1, 4 do
         local tab = _G["PlayerTalentFrameTab" .. i]
-        if tab then ui:Button(tab) end
+        if tab then
+            ui:Button(tab)
+            local fs = tab.GetFontString and tab:GetFontString()
+            if fs and i == activeTab then
+                local c = DUI.db.general.accent
+                ui:Color(fs, c[1], c[2], c[3], 1)
+            end
+        end
     end
     for i = 1, 2 do
         local specTab = _G["PlayerSpecTab" .. i]
         if specTab then
-            ui:Decor(specTab)
-            ui:Panel(specTab, .22)
             local nt = specTab:GetNormalTexture()
-            if nt then ui:Coords(nt, .07, .93, .07, .93) end
+            ui:Decor(specTab, nt)
+            ui:Panel(specTab, .22)
+            if nt then ui:Coords(nt, .07, .93, .07, .93); ui:Alpha(nt, 1) end
         end
     end
 
-    -- Specialization tab (MoP 5.4.8)
-    local spec = _G.PlayerTalentFrameSpecialization
-    if spec then
-        ui:Decor(spec)
-        if _G.PlayerTalentFrameSpecializationLearnButton then ui:Button(_G.PlayerTalentFrameSpecializationLearnButton) end
-        for i = 1, 4 do
-            local sb = _G["PlayerTalentFrameSpecializationSpecButton" .. i]
-            if sb then
-                ui:Decor(sb)
-                ui:Panel(sb, .16)
-                if sb.specIcon then ui:Coords(sb.specIcon, .07, .93, .07, .93) end
-            end
-        end
-    end
+    -- Specialization & Pet Specialization tabs
+    skinSpecPanel(_G.PlayerTalentFrameSpecialization, 4, "PlayerTalentFrameSpecialization")
+    skinSpecPanel(_G.PlayerTalentFramePetSpecialization, 3, "PlayerTalentFramePetSpecialization")
 
-    -- Pet specialization tab (Hunters in MoP)
-    local petSpec = _G.PlayerTalentFramePetSpecialization
-    if petSpec then
-        ui:Decor(petSpec)
-        if _G.PlayerTalentFramePetSpecializationLearnButton then ui:Button(_G.PlayerTalentFramePetSpecializationLearnButton) end
-        for i = 1, 3 do
-            local sb = _G["PlayerTalentFramePetSpecializationSpecButton" .. i]
-            if sb then
-                ui:Decor(sb)
-                ui:Panel(sb, .16)
-                if sb.specIcon then ui:Coords(sb.specIcon, .07, .93, .07, .93) end
-            end
-        end
-    end
-
-    -- 6-tier Talents grid (MoP 5.4.8)
+    -- 6-tier Talents grid
     local talents = _G.PlayerTalentFrameTalents
     if talents then
-        ui:Decor(talents)
+        ui:StripChrome(talents)
+        if talents.bg then ui:Alpha(talents.bg, 0) end
         if _G.PlayerTalentFrameTalentsLearnButton then ui:Button(_G.PlayerTalentFrameTalentsLearnButton) end
+        if _G.PlayerTalentFrameTalentsClearInfo then ui:Decor(_G.PlayerTalentFrameTalentsClearInfo) end
+        local th = DUI.Style.Theme()
         for row = 1, 6 do
             local rf = _G["PlayerTalentFrameTalentsTalentRow" .. row]
             if rf then
                 ui:Decor(rf)
-                ui:Panel(rf, .10)
+                ui:Panel(rf, .12)
+                if rf.level then
+                    ui:Font(rf.level, DUI.db.talents.fontSize + 1, true)
+                    ui:Color(rf.level, th.muted[1], th.muted[2], th.muted[3], 1)
+                end
                 for col = 1, 3 do
                     skinTalentButton(_G["PlayerTalentFrameTalentsTalentRow" .. row .. "Talent" .. col])
                 end
@@ -120,17 +191,18 @@ function T.SkinTalents()
     local glyph = _G.GlyphFrame
     if glyph then
         watch(glyph)
-        ui:Decor(glyph)
-        if _G.GlyphFrameSideInset then ui:Decor(_G.GlyphFrameSideInset); ui:Panel(_G.GlyphFrameSideInset, .12) end
+        ui:StripChrome(glyph)
+        if _G.GlyphFrameBackground then ui:Alpha(_G.GlyphFrameBackground, DUI.db.talents.background or 0.30) end
+        if _G.GlyphFrameSideInset then ui:Decor(_G.GlyphFrameSideInset); ui:Panel(_G.GlyphFrameSideInset, .14) end
         if _G.GlyphFrameScrollFrame then ui:Scrollbar(_G.GlyphFrameScrollFrame) end
         if _G.GlyphFrameSearchBox then
             ui:Decor(_G.GlyphFrameSearchBox)
-            ui:FlatPanel(_G.GlyphFrameSearchBox, .25)
+            ui:FlatPanel(_G.GlyphFrameSearchBox, .28)
             ui:Font(_G.GlyphFrameSearchBox, DUI.db.talents.fontSize)
         end
         if _G.GlyphFrameFilterDropDown then
             ui:Decor(_G.GlyphFrameFilterDropDown)
-            ui:FlatPanel(_G.GlyphFrameFilterDropDown, .20)
+            ui:FlatPanel(_G.GlyphFrameFilterDropDown, .22)
         end
         if _G.GlyphFrameClearInfoFrame then ui:Decor(_G.GlyphFrameClearInfoFrame) end
     end
@@ -148,6 +220,7 @@ function T.Hook()
     for _, name in ipairs({
         "PlayerTalentFrame_Update", "PlayerTalentFrame_UpdateTabs",
         "PlayerTalentFrame_UpdateSpecFrame", "PlayerTalentFrame_Refresh",
+        "PlayerTalentFrameTalents_Update", "PlayerTalentFrameSpecialization_Update",
         "GlyphFrame_Update", "GlyphFrame_UpdateGlyphList",
     }) do
         if type(_G[name]) == "function" and not T.hooks[name] then

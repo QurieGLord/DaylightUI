@@ -130,10 +130,8 @@ function N.Trainer()
     if InCombatLockdown() and f:IsProtected() then DUI.AfterCombat("npc-trainer",N.Trainer);return end
     if not config("trainer")().enabled then reset(trainer,N.trainerRows);return end
     -- MoP 5.4.8 ClassTrainerFrame uses HybridScrollFrame (ClassTrainerScrollFrame)
-    trainer:Decor(f);trainer:Backdrop(f)
-    if _G.ClassTrainerFrameInset then trainer:Decor(_G.ClassTrainerFrameInset);trainer:Panel(_G.ClassTrainerFrameInset,.12) end
-    if _G.ClassTrainerFrameBottomInset then trainer:Decor(_G.ClassTrainerFrameBottomInset) end
-    if _G.ClassTrainerFramePortrait then trainer:Alpha(_G.ClassTrainerFramePortrait,0) end
+    trainer:StripChrome(f)
+    if _G.ClassTrainerFrameInset then trainer:Panel(_G.ClassTrainerFrameInset,.12) end
     local p=trainer:Panel(f)
     DUI.Style.FinishPanel(p,{enabled=DUI.db.npc.embellish,intensity=.55,badge="ui-section-character.tga",headerHeight=44,glint=false})
     trainer:Dress(f,0)

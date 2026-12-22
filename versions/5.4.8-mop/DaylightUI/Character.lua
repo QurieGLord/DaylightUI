@@ -160,8 +160,11 @@ function C.Main()
     local root=_G.CharacterFrame;if not root then return end
     save(root).i=true;root:SetHitRectInsets(0,0,0,0);watch(root,"character","Персонаж")
     decor(root)
-    if _G.CharacterFrameInset then decor(_G.CharacterFrameInset) end
-    if _G.CharacterFrameInsetRight then decor(_G.CharacterFrameInsetRight);panel(_G.CharacterFrameInsetRight,.12) end
+    for _,k in ipairs({"Bg","TopTileStreaks","TitleBg","PortraitFrame","TopLeftCorner","TopRightCorner","BottomLeftCorner","BottomRightCorner","TopBorder","BottomBorder","LeftBorder","RightBorder","BtnCornerLeft","BtnCornerRight","ButtonBottomBorder"}) do
+        local o=root[k] or _G["CharacterFrame"..k];if o then alpha(o,0) end
+    end
+    if _G.CharacterFrameInset then decor(_G.CharacterFrameInset);backdrop(_G.CharacterFrameInset) end
+    if _G.CharacterFrameInsetRight then decor(_G.CharacterFrameInsetRight);backdrop(_G.CharacterFrameInsetRight);panel(_G.CharacterFrameInsetRight,.12) end
     DUI.Style.FinishPanel(C.panels[root],{enabled=DUI.db.character.embellish,badge="ui-section-character.tga"})
     alpha(_G.CharacterFramePortrait,0);alpha(_G.CharacterFramePortraitFrame,0);close(_G.CharacterFrameCloseButton,root)
     local title=_G.CharacterFrameTitleText or _G.CharacterNameText

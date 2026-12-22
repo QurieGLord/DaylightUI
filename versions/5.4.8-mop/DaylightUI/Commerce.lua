@@ -95,11 +95,7 @@ function C.Merchant()
     if not config("merchant")().enabled then reset(merchant);return end
     merchant:Size(f,428,466);merchant:Save(f).i=true;f:SetHitRectInsets(0,0,0,0)
     merchant:Save(f).k=true;f:SetClampedToScreen(true)
-    merchant:Decor(f);merchant:Backdrop(f);local p=merchant:Panel(f);finish(p,"ui-section-bags.tga")
-    if _G.MerchantFrameInset then merchant:Decor(_G.MerchantFrameInset) end
-    if _G.MerchantFramePortrait then merchant:Alpha(_G.MerchantFramePortrait,0) end
-    if _G.MerchantMoneyBg then merchant:Decor(_G.MerchantMoneyBg) end
-    if _G.MerchantMoneyInset then merchant:Decor(_G.MerchantMoneyInset) end
+    merchant:StripChrome(f);local p=merchant:Panel(f);finish(p,"ui-section-bags.tga")
     merchant:Dress(f,0);close(merchant,_G.MerchantFrameCloseButton,f)
     place(merchant,_G.MerchantNameText,330,20,"TOP",f,"TOP",0,-12);merchant:Font(_G.MerchantNameText,DUI.db.commerce.fontSize+2);merchant:Color(_G.MerchantNameText,.94,.93,.99,1)
     for i=1,2 do
@@ -174,7 +170,7 @@ function C.Auction()
     watch(f,C.Auction)
     if InCombatLockdown() and f:IsProtected() then DUI.AfterCombat("commerce-auction",C.Auction);return end
     if not config("auction")().enabled then reset(auction);return end
-    auction:Decor(f);auction:Backdrop(f)
+    auction:StripChrome(f)
     local p=auction:Panel(f);finish(p,"ui-section-bags.tga")
     auction:Dress(f,0)
     close(auction,_G.AuctionFrameCloseButton,f)
