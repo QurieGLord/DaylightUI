@@ -1,7 +1,10 @@
 local _, DUI = ...
 local Tip = {frames = {}, fonts = {}}
 DUI.Tooltip = Tip
-local names = {"GameTooltip","ItemRefTooltip","ShoppingTooltip1","ShoppingTooltip2","WorldMapTooltip","WorldMapCompareTooltip1","WorldMapCompareTooltip2","WorldMapCompareTooltip3"}
+local names = {"GameTooltip","ItemRefTooltip","ShoppingTooltip1","ShoppingTooltip2","ShoppingTooltip3",
+    "ItemRefShoppingTooltip1","ItemRefShoppingTooltip2","ItemRefShoppingTooltip3",
+    "WorldMapTooltip","WorldMapCompareTooltip1","WorldMapCompareTooltip2","WorldMapCompareTooltip3",
+    "FloatingBattlePetTooltip","SmallTextTooltip"}
 
 local function skinStatusBar(unit)
     local bar = _G.GameTooltipStatusBar
@@ -9,15 +12,21 @@ local function skinStatusBar(unit)
     local cfg = DUI.db.tooltip
     if not Tip.barSaved then
         local tex = bar:GetStatusBarTexture()
-        Tip.barSaved = {height = bar:GetHeight(), texture = tex and tex:GetTexture() or "Interface\\TargetingFrame\\UI-StatusBar"}
+        local pts = {}; for i = 1, bar:GetNumPoints() do pts[i] = {bar:GetPoint(i)} end
+        Tip.barSaved = {height = bar:GetHeight(), texture = tex and tex:GetTexture() or "Interface\\TargetingFrame\\UI-StatusBar", points = pts}
     end
     if not cfg.enabled then
         bar:SetHeight(Tip.barSaved.height)
         bar:SetStatusBarTexture(Tip.barSaved.texture)
+        bar:ClearAllPoints()
+        for _, p in ipairs(Tip.barSaved.points) do bar:SetPoint(unpack(p)) end
         if Tip.barBg then Tip.barBg:Hide() end
         return
     end
     bar:SetHeight(5)
+    bar:ClearAllPoints()
+    bar:SetPoint("TOPLEFT", GameTooltip, "BOTTOMLEFT", 4, -4)
+    bar:SetPoint("TOPRIGHT", GameTooltip, "BOTTOMRIGHT", -4, -4)
     bar:SetStatusBarTexture(DUI.media .. "bar-center.tga")
     if not Tip.barBg then
         Tip.barBg = bar:CreateTexture(nil, "BACKGROUND")
@@ -66,28 +75,31 @@ function Tip.Paint(tooltip, fromUnit)
     end
     tooltip.duiEnabled=true;tooltip.duiBackground=function() return DUI.Style.SurfaceColor(0.96,"shell") end
     DUI.Style.Shell(tooltip,function() return DUI.db.tooltip.border end,6)
-    DUI.Style.BorderColor(tooltip,0.28,0.26,0.34,1)
+    local ec = DUI.Style.EdgeColor()
+    DUI.Style.BorderColor(tooltip,ec[1],ec[2],ec[3],1)
     tooltip:SetScale(saved.scale * cfg.scale)
-    local _, unit = tooltip:GetUnit()
+    local _, unit = tooltip.GetUnit and tooltip:GetUnit() or nil
     if unit then
         if fromUnit then addTargetLine(tooltip, unit) end
         DUI.Style.BorderColor(tooltip,DUI.Style.Color(unit))
         if tooltip == _G.GameTooltip then skinStatusBar(unit) end
     else
-        local _, link = tooltip:GetItem()
+        local _, link = tooltip.GetItem and tooltip:GetItem() or nil
         if link then
             local _, _, quality = GetItemInfo(link)
             local color = quality and ITEM_QUALITY_COLORS[quality]
             if color then DUI.Style.BorderColor(tooltip,color.r,color.g,color.b,1) end
         end
     end
-    for i = 1, tooltip:NumLines() do
-        local sz = i == 1 and (cfg.fontSize + 1.5) or cfg.fontSize
-        for _, side in ipairs({"Left","Right"}) do
-            local text = _G[tooltip:GetName().."Text"..side..i]
-            if text then
-                if not Tip.fonts[text] then Tip.fonts[text] = {text:GetFont()} end
-                text:SetFont(DUI.Style.font, sz, "")
+    if tooltip.NumLines then
+        for i = 1, tooltip:NumLines() do
+            local sz = i == 1 and (cfg.fontSize + 1.5) or cfg.fontSize
+            for _, side in ipairs({"Left","Right"}) do
+                local text = _G[tooltip:GetName().."Text"..side..i]
+                if text then
+                    if not Tip.fonts[text] then Tip.fonts[text] = {text:GetFont()} end
+                    text:SetFont(DUI.Style.font, sz, "")
+                end
             end
         end
     end
@@ -103,8 +115,18 @@ function Tip.Register(tooltip)
     Tip.frames[tooltip] = {backdrop=tooltip:GetBackdrop(), background={tooltip:GetBackdropColor()},
         border={tooltip:GetBackdropBorderColor()},scale=tooltip:GetScale()}
     tooltip:HookScript("OnShow", function(self) DUI.Call(Tip.Paint,self,false) end)
-    tooltip:HookScript("OnTooltipSetUnit",function(self) DUI.Call(Tip.Paint,self,true) end)
-    tooltip:HookScript("OnTooltipSetItem",function(self) DUI.Call(Tip.Paint,self,false) end)
+    if tooltip:HasScript("OnTooltipSetUnit") then tooltip:HookScript("OnTooltipSetUnit",function(self) DUI.Call(Tip.Paint,self,true) end) end
+    if tooltip:HasScript("OnTooltipSetItem") then tooltip:HookScript("OnTooltipSetItem",function(self) DUI.Call(Tip.Paint,self,false) end) end
+    if tooltip:HasScript("OnTooltipSetSpell") then tooltip:HookScript("OnTooltipSetSpell",function(self) DUI.Call(Tip.Paint,self,false) end) end
+    if tooltip:HasScript("OnTooltipSetQuest") then tooltip:HookScript("OnTooltipSetQuest",function(self) DUI.Call(Tip.Paint,self,false) end) end
+    if tooltip:HasScript("OnTooltipCleared") then
+        tooltip:HookScript("OnTooltipCleared",function(self)
+            if DUI.db and DUI.db.tooltip.enabled then
+                local ec = DUI.Style.EdgeColor()
+                DUI.Style.BorderColor(self,ec[1],ec[2],ec[3],1)
+            end
+        end)
+    end
 end
 function Tip.Build() for _,name in ipairs(names) do Tip.Register(_G[name]) end end
 DUI.RegisterModule("Tooltip", Tip)

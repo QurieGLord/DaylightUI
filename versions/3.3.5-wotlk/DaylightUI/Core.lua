@@ -2,7 +2,10 @@ local addon, DUI = ...
 _G.DaylightUI = DUI
 DUI.name = addon
 DUI.media = "Interface\\AddOns\\" .. addon .. "\\Media\\"
-DUI.version = "0.15.1-alpha"
+DUI.version = "0.15.2-alpha"
+DUI.build = select(4, GetBuildInfo()) or 0
+DUI.isMoP = DUI.build >= 50000
+DUI.prefix = DUI.isMoP and "DaylightUI548" or "DaylightUI335"
 DUI.modules, DUI.moduleOrder, DUI.events = {}, {}, {}
 DUI.deferred = {}
 DUI.errors = {}
@@ -19,7 +22,7 @@ function DUI.Call(fn, ...)
         function(errorText) return tostring(errorText) .. "\n" .. debugstack(2) end)
     if not ok and not DUI.errors[err] then
         DUI.errors[err] = true
-        table.insert(DUI.errorLog, err)
+        if #DUI.errorLog < 20 then table.insert(DUI.errorLog, err) end
         if DUI.DB and DUI.DB.root then DUI.DB.root.lastErrors = DUI.errorLog end
         DUI.Print("|cffff7777Ошибка:|r " .. (err:match("^[^\n]+") or err))
         -- A failure in Blizzard's error dialog must not abort our caller and
@@ -31,8 +34,8 @@ end
 
 function DUI.On(event, callback)
     if not DUI.events[event] then
+        if not pcall(DUI.eventFrame.RegisterEvent, DUI.eventFrame, event) then return end
         DUI.events[event] = {}
-        DUI.eventFrame:RegisterEvent(event)
     end
     table.insert(DUI.events[event], callback)
 end
@@ -102,6 +105,9 @@ function DUI.Login()
         assert(DUI[key], "DaylightUI: не загрузился файл " .. key .. ".lua; /dui status")
     end
     DUI.DB.Init()
+    if type(DUI.DB.root.lastErrors) == "table" and #DUI.DB.root.lastErrors > 0 then
+        DUI.DB.root.previousErrors = DUI.DB.root.lastErrors
+    end
     DUI.DB.root.lastErrors = DUI.errorLog
     DUI.Style.Refresh()
     DUI.ready = true
@@ -141,8 +147,10 @@ DUI.On("PLAYER_ENTERING_WORLD", function()
 end)
 DUI.On("PLAYER_REGEN_ENABLED", DUI.FlushDeferred)
 DUI.On("CVAR_UPDATE", function(_, name)
-    if name == "UISCALE" or name == "USE_UISCALE" then DUI.Refresh() end
+    if name == "UISCALE" or name == "USE_UISCALE" or name == "uiscale" or name == "useUiScale" then DUI.Refresh() end
 end)
+DUI.On("UI_SCALE_CHANGED", function() DUI.Refresh() end)
+DUI.On("DISPLAY_SIZE_CHANGED", function() DUI.Refresh() end)
 
 SLASH_DAYLIGHTUI1 = "/dui"
 SLASH_DAYLIGHTUI2 = "/daylightui"
@@ -150,7 +158,7 @@ SlashCmdList.DAYLIGHTUI = function(message)
     local command = (message or ""):match("^%s*(%S*)"):lower()
     if command == "rl" or command == "reload" then ReloadUI(); return end
     if command == "help" then
-        DUI.Print("Команды: /dui — настройки · /dui unlock — редактор · /dui test — образцы · /dui status — статус · /dui errors — ошибки · /dui rl — перезагрузка")
+        DUI.Print("Команды: /dui — настройки · /dui unlock / lock — редактор · /dui test — образцы · /dui status — статус · /dui errors — ошибки · /dui rl — перезагрузка")
         return
     end
     if command == "status" then DUI.Status(); return end

@@ -99,8 +99,13 @@ function C.Merchant()
     merchant:Dress(f,0);close(merchant,_G.MerchantFrameCloseButton,f)
     place(merchant,_G.MerchantNameText,330,20,"TOP",f,"TOP",0,-12);merchant:Font(_G.MerchantNameText,DUI.db.commerce.fontSize+2);merchant:Color(_G.MerchantNameText,.94,.93,.99,1)
     for i=1,2 do
-        local b=_G["MerchantFrameTab"..i];place(merchant,b,112,24,"TOPLEFT",f,"TOPLEFT",16+(i-1)*120,-42);merchant:Button(b)
-        local t=b and b:GetFontString();if t then local active=(f.selectedTab or 1)==i;merchant:Color(t,active and .94 or .62,active and .93 or .64,active and .99 or .72,1) end
+        local b=_G["MerchantFrameTab"..i];place(merchant,b,106,24,"TOPLEFT",f,"TOPLEFT",16+(i-1)*112,-42);merchant:Button(b)
+        merchant:SetButtonActive(b,(f.selectedTab or 1)==i)
+    end
+    local lootFilter=_G.MerchantFrameLootFilter
+    if lootFilter then
+        place(merchant,lootFilter,148,22,"TOPRIGHT",f,"TOPRIGHT",-16,-43)
+        merchant:Decor(lootFilter);merchant:FlatPanel(lootFilter,.20)
     end
     for i=1,12 do
         local row=_G["MerchantItem"..i]
@@ -116,10 +121,12 @@ function C.Merchant()
             local highlight=b:GetHighlightTexture();merchant:Highlight(highlight)
         end
     end
-    place(merchant,_G.MerchantMoneyFrame,nil,nil,"BOTTOMLEFT",f,"BOTTOMLEFT",16,14)
+    local hasExtra=_G.MerchantExtraCurrencyBg and _G.MerchantExtraCurrencyBg:IsShown()
+    if not hasExtra then place(merchant,_G.MerchantMoneyFrame,nil,nil,"BOTTOMLEFT",f,"BOTTOMLEFT",16,14) end
     place(merchant,_G.MerchantPageText,74,18,"TOP",f,"TOP",0,-424)
     for i,name in ipairs({"MerchantPrevPageButton","MerchantNextPageButton"}) do
         local b=_G[name];place(merchant,b,22,22,"TOPLEFT",f,"TOPLEFT",i==1 and 152 or 254,-422);merchant:Button(b,"ui-chevron.tga",i==1 and -math.pi/2 or math.pi/2)
+        if b then for _,r in ipairs({b:GetRegions()}) do if r:GetObjectType()=="FontString" then merchant:Alpha(r,0) end end end
     end
     register("merchant",f,merchant,"merchant","Торговец");DUI.Movers.Position("merchant",f)
 end
@@ -138,7 +145,7 @@ function C.Loot()
     -- icon under the pointer. The skin never moves the native cursor anchor.
     loot:Size(f,cursor and 256 or 228,cursor and 256 or h)
     loot:Save(f).i=true;f:SetHitRectInsets(x,cursor and 16 or 0,y,cursor and math.max(0,256-y-h) or 0)
-    loot:Decor(f);loot:Backdrop(f)
+    loot:StripChrome(f)
     for _,r in ipairs({f:GetRegions()}) do if r:GetObjectType()=="FontString" then loot:Alpha(r,0) end end
     local p=loot:Panel(f);p:ClearAllPoints();p:SetPoint("TOPLEFT",f,"TOPLEFT",x,-y);p:SetSize(228,h);DUI.Style.PaintPanel(p);finish(p)
     if not C.lootTitle then
@@ -174,10 +181,24 @@ function C.Auction()
     local p=auction:Panel(f);finish(p,"ui-section-bags.tga")
     auction:Dress(f,0)
     close(auction,_G.AuctionFrameCloseButton,f)
+    local activeTab=f.selectedTab or (PanelTemplates_GetSelectedTab and PanelTemplates_GetSelectedTab(f)) or 1
+    local tabX=12
     for i=1,8 do
         local tab=_G["AuctionFrameTab"..i]
-        if tab then auction:Button(tab) end
+        if tab and tab:IsShown() then
+            local fs=tab.GetFontString and tab:GetFontString()
+            local w=math.max(76,(fs and fs:GetStringWidth() or 60)+22)
+            place(auction,tab,w,24,"TOPLEFT",f,"BOTTOMLEFT",tabX,-2)
+            auction:Button(tab);auction:SetButtonActive(tab,i==activeTab)
+            tabX=tabX+w+4
+        end
     end
+    for _,name in ipairs({"BrowseName","BrowseMinLevel","BrowseMaxLevel","BrowseBidPriceGold","BrowseBidPriceSilver","BrowseBidPriceCopper",
+        "StartPriceGold","StartPriceSilver","StartPriceCopper","BuyoutPriceGold","BuyoutPriceSilver","BuyoutPriceCopper"}) do
+        local eb=_G[name]
+        if eb then auction:Decor(eb);auction:Backdrop(eb);auction:FlatPanel(eb,.24);auction:Font(eb,DUI.db.commerce.fontSize) end
+    end
+    if _G.BrowseDropDown then auction:Decor(_G.BrowseDropDown);auction:FlatPanel(_G.BrowseDropDown,.20) end
     for _,name in ipairs({"BrowseSearchButton","BrowseResetButton","BrowseBidButton","BrowseBuyoutButton","BrowseCloseButton",
         "BidBidButton","BidBuyoutButton","BidCloseButton","AuctionsCreateAuctionButton","AuctionsCancelAuctionButton","AuctionsCloseButton"}) do
         local b=_G[name];if b then auction:Button(b) end

@@ -5,8 +5,7 @@ local function cursorBusy()
     return GetCursorInfo()~=nil or (SpellIsTargeting and SpellIsTargeting()) or (SpellCanTargetItem and SpellCanTargetItem())
 end
 function Sort.AtBank()
-    return Sort.bankOpen or (BankFrame and BankFrame:IsShown()) or
-        (_G.Bagnon and Bagnon.PlayerInfo and Bagnon.PlayerInfo.AtBank and Bagnon.PlayerInfo:AtBank()) or false
+    return Sort.bankOpen or (BankFrame and BankFrame:IsShown()) or false
 end
 local function item(bag,slot)
     local texture,count,locked,quality,_,_,link=GetContainerItemInfo(bag,slot)
@@ -15,6 +14,12 @@ local function item(bag,slot)
     if link and not texture then return nil,"cache" end
     if texture then
         if not link then return nil,"cache" end
+        if link:find("|Hbattlepet:",1,true) then
+            local _,_,petQ=link:match("|Hbattlepet:(%d+):(%d+):(%d+)")
+            local petName=link:match("%[(.-)%]") or "BattlePet"
+            row.name=petName;row.class="BattlePet";row.subclass="";row.quality=tonumber(petQ) or quality or 1;row.stack=1
+            return row
+        end
         local name,_,q,_,_,class,subclass,stack=GetItemInfo(link)
         if not name or not stack then return nil,"cache" end
         row.name=name;row.class=class or "";row.subclass=subclass or "";row.quality=quality or q or 0;row.stack=stack

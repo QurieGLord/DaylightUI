@@ -4,6 +4,10 @@ DUI.UnitFrames = UF
 local Style = DUI.Style
 local keys = {"player", "target", "targettarget", "pet", "focus", "party", "raid"}
 local classes = {"WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "DEATHKNIGHT", "SHAMAN", "MAGE", "WARLOCK", "MONK", "DRUID"}
+if not DUI.isMoP then table.remove(classes, 10) end
+local auraUnits = {target = true, focus = true}
+local sampleAuraIcons = {"Spell_Shadow_ShadowWordPain", "Ability_Rogue_Rupture", "Spell_Frost_FrostNova",
+    "Spell_Holy_PowerWordShield", "Spell_Holy_WordFortitude", "Spell_Nature_Regeneration", "Spell_Holy_MagicalSentry"}
 
 local function menu(frame)
     local unit = frame.unit
@@ -41,15 +45,33 @@ local function portrait(frame, class)
     frame.ring:SetGradientAlpha("HORIZONTAL", lo[1], lo[2], lo[3], 1, hi[1], hi[2], hi[3], 1)
 end
 
+-- Level prefix for target/focus: difficulty colour, "+" for elites, "??" for skulls.
+local function levelPrefix(unit)
+    local level = UnitLevel(unit) or 0
+    local class = UnitClassification and UnitClassification(unit) or "normal"
+    local text, r, g, b
+    if level <= 0 or class == "worldboss" then
+        text, r, g, b = "??", 1, 0.32, 0.28
+    else
+        local c = GetQuestDifficultyColor and GetQuestDifficultyColor(level) or {r = 1, g = 0.82, b = 0}
+        text, r, g, b = tostring(level), c.r, c.g, c.b
+        if class == "elite" or class == "rareelite" then text = text .. "+" elseif class == "rare" then text = text .. "*" end
+    end
+    return string.format("|cff%02x%02x%02x%s|r  ", r * 255, g * 255, b * 255, text)
+end
+
 local function writeName(frame, name)
     if frame.lastName == name then return end
     frame.lastName = name
-    frame.name:SetText(name)
     if frame.nameTab:IsShown() and frame.tabMaxWidth then
+        frame.name:SetWidth(0)
+        frame.name:SetText(name)
         local width = math.min(frame.tabMaxWidth, math.max(56, frame.name:GetStringWidth() + 20))
         frame.nameTab:SetWidth(width)
         frame.name:SetWidth(math.max(20, width - 12))
         Style.UnitShell(frame.nameTab, width, 18, frame.tabSide, 2)
+    else
+        frame.name:SetText(name)
     end
 end
 
@@ -64,17 +86,35 @@ function UF.Update(frame)
         frame.unitGUID = guid
         frame.health:SnapNext()
         frame.power:SnapNext()
+        frame.auraDirty = true
     end
     frame.health:SetMinMaxValues(0, math.max(max, 1))
     frame.health:SetValue(connected and h or 0, not connected or dead)
     frame.health:SetColors(Style.Gradient(unit))
-    writeName(frame, UnitName(unit) or "")
-    frame.value:SetText(healthText(frame, h, max, not connected and "Не в сети" or dead and "Мёртв" or nil))
+    if frame.health.ghosts then
+        local heal = (not dead and UnitGetIncomingHeals) and UnitGetIncomingHeals(unit) or 0
+        local absorb = (not dead and UnitGetTotalAbsorbs) and UnitGetTotalAbsorbs(unit) or 0
+        frame.health:SetGhosts(heal, absorb)
+    end
+    local name = UnitName(unit) or ""
+    if frame.showLevel then name = levelPrefix(unit) .. name end
+    writeName(frame, name)
+    local status = not connected and "Не в сети" or UnitIsGhost(unit) and "Призрак" or dead and "Мёртв" or nil
+    frame.value:SetText(healthText(frame, h, max, status))
+    if frame.auras and frame.auraDirty then UF.UpdateAuras(frame) end
     local power, maxPower = UnitPower(unit), UnitPowerMax(unit)
     frame.power:SetMinMaxValues(0, math.max(maxPower, 1))
     frame.power:SetValue(power)
-    local color = PowerBarColor[UnitPowerType(unit)] or PowerBarColor.MANA
-    frame.power:SetStatusBarColor(Style.Soften(color.r, color.g, color.b))
+    local ptype, ptoken, altR, altG, altB = UnitPowerType(unit)
+    local color = PowerBarColor[ptoken] or PowerBarColor[ptype]
+    if color and color.r then
+        frame.power:SetStatusBarColor(Style.Soften(color.r, color.g, color.b))
+    elseif altR then
+        frame.power:SetStatusBarColor(Style.Soften(altR, altG, altB))
+    else
+        local mana = PowerBarColor.MANA
+        frame.power:SetStatusBarColor(Style.Soften(mana.r, mana.g, mana.b))
+    end
     local _, class = UnitClass(unit)
     portrait(frame, UnitIsPlayer(unit) and class or nil)
     local icon = GetRaidTargetIndex(unit)
@@ -88,7 +128,7 @@ function UF.Update(frame)
     end
     if frame.stateIcon then
         if unit == "player" and UnitAffectingCombat and UnitAffectingCombat("player") then
-            frame.stateIcon:SetTexCoord(0.5, 1.0, 0.0, 0.49)
+            frame.stateIcon:SetTexCoord(0.5, 1.0, 0.0, 0.5)
             frame.stateIcon:Show()
         elseif unit == "player" and IsResting and IsResting() then
             frame.stateIcon:SetTexCoord(0.0, 0.5, 0.0, 0.421875)
@@ -100,7 +140,7 @@ function UF.Update(frame)
     local alpha = connected and 1 or 0.55
     if connected and (frame.key == "party" or frame.key == "raid") and UnitInRange then
         local inRange, checkedRange = UnitInRange(unit)
-        if checkedRange ~= false and not inRange then alpha = 0.58 end
+        if checkedRange and not inRange then alpha = 0.58 end
     end
     frame:SetAlpha(alpha)
 end
@@ -111,7 +151,7 @@ local function create(key, unit, parent, sample)
     -- frame collides with the live button and stops construction of all roots.
     local name, template
     if not sample then
-        name = "DaylightUI548Unit_" .. unit
+        name = DUI.prefix .. "Unit_" .. unit
         template = "SecureUnitButtonTemplate"
     end
     local frame = CreateFrame("Button", name, parent, template)
@@ -136,6 +176,8 @@ local function create(key, unit, parent, sample)
     else frame:EnableMouse(false) end
     frame.health = Style.AngledBar(frame)
     frame.power = Style.AngledBar(frame)
+    if not sample and (UnitGetIncomingHeals or UnitGetTotalAbsorbs) then frame.health:EnableGhosts() end
+    frame.showLevel = key == "target" or key == "focus"
     -- A dedicated overlay keeps text above child status bars on the old renderer.
     frame.overlay = CreateFrame("Frame", nil, frame)
     frame.overlay:SetAllPoints(frame)
@@ -169,7 +211,7 @@ local function create(key, unit, parent, sample)
     frame.marker = frame.overlay:CreateTexture(nil, "OVERLAY")
     frame.marker:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcons")
     frame.marker:SetSize(16, 16)
-    frame.marker:SetPoint("CENTER", frame, "TOP", 0, 8)
+    frame.marker:SetPoint("CENTER", frame, "TOP", 0, 14)
     frame.marker:Hide()
     frame.hoverGlow = frame.overlay:CreateTexture(nil, "ARTWORK")
     frame.hoverGlow:SetTexture(Style.white)
@@ -178,8 +220,8 @@ local function create(key, unit, parent, sample)
     frame.hoverGlow:Hide()
     frame.leader = frame.overlay:CreateTexture(nil, "OVERLAY")
     frame.leader:SetTexture("Interface\\GroupFrame\\UI-Group-LeaderIcon")
-    frame.leader:SetSize(13, 13)
-    frame.leader:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", 2, -2)
+    frame.leader:SetSize(12, 12)
+    frame.leader:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -2, 5)
     frame.leader:Hide()
     if unit == "player" then
         frame.stateIcon = frame.portraitFrame:CreateTexture(nil, "OVERLAY")
@@ -188,8 +230,134 @@ local function create(key, unit, parent, sample)
         frame.stateIcon:SetPoint("BOTTOMRIGHT", frame.portraitFrame, "BOTTOMRIGHT", 2, -2)
         frame.stateIcon:Hide()
     end
+    if auraUnits[key] then
+        frame.auras = CreateFrame("Frame", nil, frame.overlay)
+        frame.auras:SetSize(1, 1)
+        frame.auras:SetFrameLevel(frame.overlay:GetFrameLevel() + 2)
+        frame.auras.icons = {}
+        frame.auraDirty = true
+    end
     if sample then table.insert(UF.samples, frame) else table.insert(UF.frames, frame) end
     return frame
+end
+
+-- Aura icons: square, 1px tinted edge, reverse cooldown sweep, stack count.
+local function auraIcon(frame, index)
+    local holder = frame.auras
+    local b = holder.icons[index]
+    if b then return b end
+    b = CreateFrame("Button", nil, holder)
+    b:SetFrameLevel(holder:GetFrameLevel() + 1)
+    b.edge = b:CreateTexture(nil, "BACKGROUND")
+    b.edge:SetAllPoints(b)
+    b.edge:SetTexture(Style.white)
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetPoint("TOPLEFT", b, "TOPLEFT", 1, -1)
+    b.icon:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -1, 1)
+    b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    b.cd = CreateFrame("Cooldown", nil, b, "CooldownFrameTemplate")
+    b.cd:ClearAllPoints()
+    b.cd:SetAllPoints(b.icon)
+    b.cd:SetReverse(true)
+    b.textHost = CreateFrame("Frame", nil, b)
+    b.textHost:SetAllPoints(b)
+    b.textHost:SetFrameLevel(b:GetFrameLevel() + 3)
+    b.count = Style.Text(b.textHost, 10, "RIGHT")
+    b.count:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 1, 0)
+    if frame.sample then
+        b:EnableMouse(false)
+    else
+        b:SetScript("OnEnter", function(self)
+            if not self.filter then return end
+            GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
+            GameTooltip:SetUnitAura(frame.unit, self.index, self.filter)
+        end)
+        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    end
+    holder.icons[index] = b
+    return b
+end
+
+local function placeAura(frame, slot, size, row, column, data)
+    local b = auraIcon(frame, slot)
+    local cfg = DUI.db.units[frame.key]
+    local gap = 3
+    local fromRight = frame.auraAlign == "RIGHT"
+    local x = column * (size + gap)
+    local y = row
+    b:SetSize(size, size)
+    b:ClearAllPoints()
+    if fromRight then b:SetPoint("BOTTOMRIGHT", frame.auras, "BOTTOMRIGHT", -x, y)
+    else b:SetPoint("BOTTOMLEFT", frame.auras, "BOTTOMLEFT", x, y) end
+    b.index, b.filter = data.index, data.filter
+    b.icon:SetTexture(data.icon)
+    b.icon:SetDesaturated(data.dim and true or false)
+    b.icon:SetVertexColor(1, 1, 1, data.dim and 0.75 or 1)
+    local e = data.edge
+    b.edge:SetVertexColor(e[1], e[2], e[3], 1)
+    Style.SetTextSize(b.count, math.max(8, math.floor(size * 0.45)), "number")
+    b.count:SetText((data.count or 0) > 1 and data.count or "")
+    if data.duration and data.duration > 0 and data.expires then
+        b.cd:SetCooldown(data.expires - data.duration, data.duration)
+        b.cd:Show()
+    else b.cd:Hide() end
+    b:Show()
+    return b
+end
+
+local function collect(unit, filter, hostile, limit)
+    local list, own = {}, {}
+    local edge = Style.EdgeColor()
+    for i = 1, 40 do
+        local name, _, icon, count, dtype, duration, expires, caster, steal = UnitAura(unit, i, filter)
+        if not name then break end
+        local mine = caster == "player" or caster == "pet" or caster == "vehicle"
+        local data = {index = i, filter = filter, icon = icon, count = count, duration = duration, expires = expires}
+        if filter == "HARMFUL" then
+            local c = DebuffTypeColor and DebuffTypeColor[dtype or "none"] or {r = 0.8, g = 0, b = 0}
+            data.edge = {c.r, c.g, c.b}
+            -- On enemies other players' debuffs are context, not priority.
+            data.dim = hostile and not mine
+        else
+            data.edge = (hostile and (steal or dtype == "Magic")) and {0.34, 0.70, 1.0} or edge
+        end
+        table.insert((mine and filter == "HARMFUL") and own or list, data)
+    end
+    for _, data in ipairs(list) do table.insert(own, data) end
+    while #own > limit do table.remove(own) end
+    return own
+end
+
+function UF.UpdateAuras(frame)
+    local holder = frame.auras
+    frame.auraDirty = false
+    if not holder then return end
+    local cfg = DUI.db.units[frame.key]
+    for _, b in ipairs(holder.icons) do b:Hide() end
+    if not cfg.auras or (not frame.sample and not UnitExists(frame.unit)) then holder:Hide(); return end
+    holder:Show()
+    local gap = 3
+    local size = cfg.auraSize or 22
+    local small = math.max(12, math.floor(size * 0.82 + 0.5))
+    local debuffs, buffs
+    if frame.sample then
+        debuffs, buffs = {}, {}
+        for i, icon in ipairs(sampleAuraIcons) do
+            local data = {icon = "Interface\\Icons\\" .. icon, count = i == 2 and 3 or 0,
+                edge = i <= 3 and {0.80, 0, 0} or Style.EdgeColor(), dim = i == 3}
+            table.insert(i <= 3 and debuffs or buffs, data)
+        end
+    else
+        local hostile = UnitCanAttack("player", frame.unit)
+        debuffs = collect(frame.unit, "HARMFUL", hostile, math.max(1, math.floor((cfg.width + gap) / (size + gap))))
+        buffs = collect(frame.unit, "HELPFUL", hostile, math.max(1, math.floor((cfg.width + gap) / (small + gap))))
+    end
+    local slot, y = 0, 0
+    if #debuffs > 0 then
+        for i, data in ipairs(debuffs) do slot = slot + 1; placeAura(frame, slot, size, y, i - 1, data) end
+        y = y + size + gap
+    end
+    for i, data in ipairs(buffs) do slot = slot + 1; placeAura(frame, slot, small, y, i - 1, data) end
 end
 
 local function layout(frame, index)
@@ -243,9 +411,19 @@ local function layout(frame, index)
         entry[1]:SetSize(d * entry[2], d * entry[2])
     end
     if cfg.portrait then frame.portraitFrame:Show() else frame.portraitFrame:Hide() end
-    local reach = cfg.portrait and d * 0.675 or 0
+    if frame.auras then
+        -- Auras grow upward above the name tab, aligned to the slanted inner end,
+        -- so they never collide with the attached cast bar below the frame.
+        frame.auraAlign = side == "left" and "LEFT" or "RIGHT"
+        frame.auras:ClearAllPoints()
+        frame.auras:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", 0, 24)
+        frame.auras:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT", 0, 24)
+        frame.auraDirty = true
+    end
+    local reach = (cfg.portrait and side) and d * 0.675 or 0
+    local topReach = (cfg.height < 30 or frame.key == "raid") and 0 or -18
     frame:SetHitRectInsets(outside == "LEFT" and -reach or 0,
-        outside == "RIGHT" and -reach or 0, -18, -math.max(0, (d - cfg.height) / 2))
+        outside == "RIGHT" and -reach or 0, topReach, cfg.portrait and -math.max(0, (d - cfg.height) / 2) or 0)
     -- A mirror pair: the portrait and name tab sit at each frame's outer end;
     -- the large health number sits at the slanted inner end.
     local compact = cfg.height < 30 or frame.key == "raid"
@@ -254,7 +432,8 @@ local function layout(frame, index)
     Style.SetTextSize(frame.value, (compact and 10 or frame.key == "focus" and 13 or 20) * fontScale, "number")
     frame.value:ClearAllPoints()
     local inner = side == "left" and "LEFT" or "RIGHT"
-    frame.value:SetPoint(inner, frame.health, inner, (side == "left" and 1 or -1) * (healthHeight * 0.21 + 6), -1)
+    local valInset = side and (healthHeight * 0.21 + 6) or 4
+    frame.value:SetPoint(inner, frame.health, inner, (side == "left" and 1 or -1) * valInset, -1)
     frame.value:SetJustifyH(inner)
     frame.name:ClearAllPoints()
     if compact then
@@ -291,9 +470,10 @@ local function sampleData(frame, index)
     frame.power:SetMinMaxValues(0, 100)
     frame.power:SetValue(65)
     frame.power:SetStatusBarColor(0.25, 0.45, 0.8)
-    writeName(frame, "Образец • " .. frame.unit)
+    writeName(frame, (frame.showLevel and "|cffffd100" .. (UnitLevel("player") or 80) .. "|r  " or "") .. "Образец • " .. frame.unit)
     frame.value:SetText(healthText(frame, 12000 + (index % 4) * 1500, 20000))
     portrait(frame, class)
+    if frame.auras then UF.UpdateAuras(frame) end
 end
 
 function UF.SetPreview(enabled)
@@ -317,6 +497,8 @@ local function park(frame, wanted)
     end
 end
 
+-- Blizzard's MoP rune order is Blood, Blood, Frost, Frost, Unholy, Unholy.
+local runeOrder = DUI.isMoP and {1, 2, 5, 6, 3, 4} or {1, 2, 3, 4, 5, 6}
 local runeColors = {
     [1] = {0.88, 0.24, 0.28}, -- Blood
     [2] = {0.32, 0.82, 0.36}, -- Unholy
@@ -326,7 +508,9 @@ local runeColors = {
 
 local function detectClassPower()
     local _, class = UnitClass("player")
-    if class == "MONK" then
+    if not DUI.isMoP and (class == "MONK" or class == "PALADIN" or class == "PRIEST" or class == "WARLOCK") then
+        return nil
+    elseif class == "MONK" then
         local maxChi = UnitPowerMax("player", SPELL_POWER_CHI or 12) or 0
         if maxChi > 0 then
             return "segments", maxChi, UnitPower("player", SPELL_POWER_CHI or 12) or 0, {0.00, 0.94, 0.60}, 1
@@ -336,7 +520,7 @@ local function detectClassPower()
         if maxHP > 0 then
             return "segments", maxHP, UnitPower("player", SPELL_POWER_HOLY_POWER or 9) or 0, {0.96, 0.84, 0.30}, 1
         end
-    elseif class == "PRIEST" then
+    elseif class == "PRIEST" and GetSpecialization and GetSpecialization() == 3 then
         local maxOrbs = UnitPowerMax("player", SPELL_POWER_SHADOW_ORBS or 13) or 0
         if maxOrbs > 0 then
             return "segments", maxOrbs, UnitPower("player", SPELL_POWER_SHADOW_ORBS or 13) or 0, {0.66, 0.36, 0.96}, 1
@@ -357,8 +541,14 @@ local function detectClassPower()
     elseif class == "DEATHKNIGHT" then
         if GetRuneCooldown then return "runes", 6, 0, {0.3, 0.7, 0.95}, 1 end
     elseif class == "DRUID" then
+        local form = GetShapeshiftFormID and GetShapeshiftFormID()
+        local isCat = form == 1 -- CAT_FORM
+        if isCat and GetComboPoints then
+            local cp = GetComboPoints("player", "target") or 0
+            if cp > 0 or UnitExists("target") then return "segments", 5, cp, {0.96, 0.56, 0.22}, 1 end
+        end
         local spec = GetSpecialization and GetSpecialization()
-        if spec == 1 and UnitPowerMax("player", SPELL_POWER_ECLIPSE or 8) > 0 then
+        if DUI.isMoP and spec == 1 and UnitPowerMax("player", SPELL_POWER_ECLIPSE or 8) > 0 then
             return "eclipse", 200, (UnitPower("player", SPELL_POWER_ECLIPSE or 8) or 0) + 100, {0.32, 0.64, 0.96}, 1
         end
         if GetComboPoints then
@@ -367,53 +557,66 @@ local function detectClassPower()
         end
     elseif class == "ROGUE" then
         if GetComboPoints then
-            return "segments", 5, GetComboPoints("player", "target") or 0, {0.96, 0.46, 0.22}, 1
+            local cp = GetComboPoints("player", "target") or 0
+            -- An empty row with no target is just noise.
+            if cp > 0 or UnitExists("target") then return "segments", 5, cp, {0.96, 0.46, 0.22}, 1 end
         end
     end
     return nil
 end
 
 function UF.ClassPowerHeight()
-    return (UF.classPower and UF.classPower:IsShown()) and 14 or 0
+    local scale = (DUI.db and DUI.db.general and DUI.db.general.scale) or 1
+    return (UF.classPower and UF.classPower:IsShown()) and math.floor(14 * scale + 0.5) or 0
 end
 
-function UF.UpdateClassPower()
+function UF.UpdateClassPower(forceLayout)
     local cp = UF.classPower
     if not cp or not DUI.db then return end
     if not DUI.db.units.player.enabled or not UF.playerFrame then cp:Hide(); return end
     local mode, maxVal, curVal, col, step = detectClassPower()
     if not mode then
-        if cp:IsShown() then cp:Hide(); if DUI.CastBars then DUI.CastBars.Refresh() end end
+        if cp:IsShown() then
+            cp:Hide()
+            if DUI.CastBars and DUI.CastBars.Reposition then DUI.CastBars.Reposition("player") end
+        end
         return
     end
     local wasShown = cp:IsShown()
     local cfg = DUI.db.units.player
     local scale = DUI.db.general.scale
-    local w = cfg.width * scale
-    local h = 10
-    cp:SetSize(w, h)
-    cp:ClearAllPoints()
-    cp:SetPoint("TOPLEFT", UF.roots.player, "BOTTOMLEFT", 0, -4)
-    cp:Show()
-    Style.Paint(cp)
+    local w = math.floor(cfg.width * scale + 0.5)
+    local h = math.max(8, math.floor(10 * scale + 0.5))
+    local count = (mode == "segments" or mode == "runes") and math.max(1, math.min(6, maxVal)) or 1
     local pad, gap = 2, 2
     local innerW = math.max(10, w - pad * 2)
     local innerH = math.max(4, h - pad * 2)
+    local needLayout = forceLayout or not wasShown or cp.lastW ~= w or cp.lastH ~= h or cp.lastMode ~= mode or cp.lastCount ~= count
+    if needLayout then
+        cp.lastW, cp.lastH, cp.lastMode, cp.lastCount = w, h, mode, count
+        cp:SetSize(w, h)
+        cp:ClearAllPoints()
+        cp:SetPoint("TOPLEFT", UF.roots.player, "BOTTOMLEFT", 0, -4)
+        cp:Show()
+        Style.Paint(cp)
+    end
     local th = Style.Theme()
     if mode == "segments" or mode == "runes" then
-        local count = math.max(1, math.min(6, maxVal))
         local segW = (innerW - gap * (count - 1)) / count
         local now = GetTime()
         for i = 1, 6 do
             local seg = cp.segments[i]
             if i <= count then
-                seg:ClearAllPoints()
-                seg:SetPoint("TOPLEFT", cp, "TOPLEFT", pad + (i - 1) * (segW + gap), -pad)
-                seg:SetSize(segW, innerH)
+                if needLayout then
+                    seg:ClearAllPoints()
+                    seg:SetPoint("TOPLEFT", cp, "TOPLEFT", pad + (i - 1) * (segW + gap), -pad)
+                    seg:SetSize(segW, innerH)
+                end
                 seg.bg:SetVertexColor(th.deepBg[1], th.deepBg[2], th.deepBg[3], 0.92)
                 if mode == "runes" then
-                    local start, duration, ready = GetRuneCooldown(i)
-                    local rtype = GetRuneType and GetRuneType(i) or 1
+                    local rune = runeOrder[i]
+                    local start, duration, ready = GetRuneCooldown(rune)
+                    local rtype = GetRuneType and GetRuneType(rune) or 1
                     local rc = runeColors[rtype] or col
                     seg:SetMinMaxValues(0, 1)
                     if ready or not start or not duration or duration <= 0 then
@@ -442,28 +645,33 @@ function UF.UpdateClassPower()
             end
         end
         cp.single:Hide()
+        if cp.midTick then cp.midTick:Hide() end
     else
         for i = 1, 6 do cp.segments[i]:Hide() end
         local bar = cp.single
-        bar:ClearAllPoints()
-        bar:SetPoint("TOPLEFT", cp, "TOPLEFT", pad, -pad)
-        bar:SetSize(innerW, innerH)
+        if needLayout then
+            bar:ClearAllPoints()
+            bar:SetPoint("TOPLEFT", cp, "TOPLEFT", pad, -pad)
+            bar:SetSize(innerW, innerH)
+        end
         bar.bg:SetVertexColor(th.deepBg[1], th.deepBg[2], th.deepBg[3], 0.92)
         bar:SetMinMaxValues(0, math.max(1, maxVal))
         bar:SetValue(curVal)
         if mode == "eclipse" then
             local isSolar = curVal >= 100
             bar:SetStatusBarColor(isSolar and 0.96 or 0.30, isSolar and 0.74 or 0.62, isSolar and 0.22 or 0.96, 1)
+            if cp.midTick then cp.midTick:Show() end
         else
             bar:SetStatusBarColor(col[1], col[2], col[3], 1)
+            if cp.midTick then cp.midTick:Hide() end
         end
         bar:Show()
     end
-    if not wasShown and DUI.CastBars then DUI.CastBars.Refresh() end
+    if not wasShown and DUI.CastBars and DUI.CastBars.Reposition then DUI.CastBars.Reposition("player") end
 end
 
 local function createClassPower()
-    local cp = CreateFrame("Frame", "DaylightUI548ClassPower", UIParent)
+    local cp = CreateFrame("Frame", DUI.prefix .. "ClassPower", UIParent)
     cp:SetFrameStrata("LOW")
     cp:SetFrameLevel(12)
     cp:EnableMouse(false)
@@ -486,6 +694,14 @@ local function createClassPower()
     single.bg:SetAllPoints(single)
     single:Hide()
     cp.single = single
+    local tick = single:CreateTexture(nil, "OVERLAY")
+    tick:SetTexture(Style.white)
+    tick:SetVertexColor(1, 1, 1, 0.75)
+    tick:SetWidth(1)
+    tick:SetPoint("TOP", single, "TOP", 0, 0)
+    tick:SetPoint("BOTTOM", single, "BOTTOM", 0, 0)
+    tick:Hide()
+    cp.midTick = tick
     cp:Hide()
     UF.classPower = cp
 end
@@ -528,29 +744,38 @@ function UF.Refresh()
     park(FocusFrame, replace and DUI.db.units.focus.enabled)
     park(PetFrame, replace and DUI.db.units.pet.enabled)
     -- Park stock class resource bars when our integrated classPower replaces them.
+    -- ShardBarFrame is a child of WarlockPowerFrame, so do not detach it separately.
     local replaceClass = replace and DUI.db.units.player.enabled
     for _, resource in ipairs({"RuneFrame", "PaladinPowerBar", "EclipseBarFrame",
-        "ShardBarFrame", "PriestBarFrame", "MonkHarmonyBar", "WarlockPowerFrame"}) do
+        "PriestBarFrame", "MonkHarmonyBar", "WarlockPowerFrame", "ComboFrame"}) do
         park(_G[resource], replaceClass)
     end
-    -- Keep TotemFrame visible when stock PlayerFrame is parked
+    -- Suppress Blizzard's CompactRaidFrames when our party/raid frames are active.
+    local replaceRaid = replace and (DUI.db.units.raid.enabled or DUI.db.units.party.enabled)
+    park(_G.CompactRaidFrameManager, replaceRaid)
+    park(_G.CompactRaidFrameContainer, replaceRaid)
+    -- Anchor TotemFrame cleanly under our player unit frame when stock PlayerFrame is parked.
     if _G.TotemFrame then
         if UF.originals[PlayerFrame] then
             if not TotemFrame.duiParent then TotemFrame.duiParent = TotemFrame:GetParent() end
             TotemFrame:SetParent(UIParent)
+            TotemFrame:ClearAllPoints()
+            TotemFrame:SetPoint("TOPLEFT", UF.roots.player, "BOTTOMLEFT", 0, -28)
         elseif TotemFrame.duiParent then
             TotemFrame:SetParent(TotemFrame.duiParent); TotemFrame.duiParent = nil
         end
     end
-    UF.UpdateClassPower()
+    UF.UpdateClassPower(true)
     for i = 1, 4 do park(_G["PartyMemberFrame" .. i], replace and DUI.db.units.party.enabled) end
     UF.SetPreview(UF.preview)
 end
 
 function UF.Build()
     UF.hidden = CreateFrame("Frame", nil, UIParent)
+    UF.hidden.unit = "player"
     UF.hidden:Hide()
-    UF.dropdown = CreateFrame("Frame", "DaylightUI548UnitMenu", UIParent, "UIDropDownMenuTemplate")
+    UF.dropdown = CreateFrame("Frame", DUI.prefix .. "UnitMenu", UIParent, "UIDropDownMenuTemplate")
+    if type(UnitPopupFrames) == "table" then table.insert(UnitPopupFrames, DUI.prefix .. "UnitMenu") end
     UIDropDownMenu_Initialize(UF.dropdown, function(drop)
         -- WotLK initializes the menu immediately at registration. There is
         -- no clicked unit yet; UnitName(nil) would abort the entire module.
@@ -583,24 +808,32 @@ function UF.Build()
     end)
 end
 
-local function event(_, unit)
+local function event(name, unit)
     if not DUI.ready then return end
     for _, frame in ipairs(UF.frames) do
-        if not unit or unit == frame.unit then UF.Update(frame) end
+        if not unit or unit == frame.unit then
+            if frame.auras and (name == "UNIT_AURA" or not unit) then frame.auraDirty = true end
+            UF.Update(frame)
+        end
     end
 end
 for _, name in ipairs({"UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER", "UNIT_MAXPOWER",
-    "UNIT_POWER_FREQUENT", "UNIT_DISPLAYPOWER", "UNIT_NAME_UPDATE", "UNIT_PORTRAIT_UPDATE",
-    "UNIT_AURA", "UNIT_FLAGS", "UNIT_COMBO_POINTS"}) do
+    "UNIT_POWER_FREQUENT", "UNIT_MANA", "UNIT_RAGE", "UNIT_ENERGY", "UNIT_RUNIC_POWER",
+    "UNIT_MAXMANA", "UNIT_MAXRAGE", "UNIT_MAXENERGY", "UNIT_MAXRUNIC_POWER",
+    "UNIT_DISPLAYPOWER", "UNIT_NAME_UPDATE", "UNIT_PORTRAIT_UPDATE",
+    "UNIT_AURA", "UNIT_FLAGS", "UNIT_COMBO_POINTS", "UNIT_LEVEL", "UNIT_CLASSIFICATION_CHANGED",
+    "UNIT_HEAL_PREDICTION", "UNIT_ABSORB_AMOUNT_CHANGED", "UNIT_CONNECTION"}) do
     DUI.On(name, function(ev, unit)
         event(ev, unit)
-        if not unit or unit == "player" then UF.UpdateClassPower() end
+        if ev ~= "UNIT_AURA" and (not unit or unit == "player") then UF.UpdateClassPower() end
     end)
 end
 for _, name in ipairs({"PLAYER_TARGET_CHANGED", "PLAYER_FOCUS_CHANGED", "GROUP_ROSTER_UPDATE",
+    "PARTY_MEMBERS_CHANGED", "RAID_ROSTER_UPDATE",
+    "PARTY_LEADER_CHANGED", "PLAYER_UPDATE_RESTING", "PLAYER_REGEN_ENABLED",
     "RAID_TARGET_UPDATE", "PLAYER_ENTERING_WORLD", "PLAYER_TALENT_UPDATE",
     "ACTIVE_TALENT_GROUP_CHANGED", "UPDATE_SHAPESHIFT_FORM", "RUNE_POWER_UPDATE", "RUNE_TYPE_UPDATE"}) do
-    DUI.On(name, function() event(); UF.UpdateClassPower() end)
+    DUI.On(name, function(ev) event(ev); UF.UpdateClassPower() end)
 end
-DUI.On("PLAYER_REGEN_DISABLED", function() UF.SetPreview(false) end)
+DUI.On("PLAYER_REGEN_DISABLED", function(ev) UF.SetPreview(false); event(ev, "player") end)
 DUI.RegisterModule("UnitFrames", UF)

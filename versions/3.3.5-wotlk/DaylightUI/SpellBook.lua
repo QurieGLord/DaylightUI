@@ -27,7 +27,12 @@ local function skinSpellButton(i)
         ui:Coords(icon, .07, .93, .07, .93)
         ui:Alpha(icon, 1)
     end
-    for _, suf in ipairs({ "SlotFrame", "Background", "SubSpellName", "SeeTrainerString" }) do
+    -- Restore functional Blizzard overlays that Decor() would otherwise hide.
+    for _, key in ipairs({ "FlyoutArrow", "AutoCastable", "UnlearnedFrame", "TrainFrame" }) do
+        local keep = b[key] or _G["SpellButton" .. i .. key]
+        if keep and keep.SetAlpha then ui:Alpha(keep, 1) end
+    end
+    for _, suf in ipairs({ "SlotFrame", "Background" }) do
         local o = _G["SpellButton" .. i .. suf]
         if o and o:GetObjectType() == "Texture" then ui:Alpha(o, 0) end
     end
@@ -62,10 +67,12 @@ local function skinProfessions()
     for _, name in ipairs({ "PrimaryProfession1", "PrimaryProfession2", "SecondaryProfession1", "SecondaryProfession2", "SecondaryProfession3", "SecondaryProfession4" }) do
         local f = _G[name]
         if f then
-            ui:Decor(f)
+            ui:Decor(f, f.icon)
+            if f.icon then ui:Alpha(f.icon, 1) end
             ui:Panel(f, .14)
             if f.statusBar then
                 local tex = f.statusBar:GetStatusBarTexture()
+                ui:Decor(f.statusBar, tex)
                 if tex then ui:Texture(tex, DUI.media .. "bar-center.tga") end
             end
             for _, tkey in ipairs({ "professionName", "rank", "missingHeader", "missingText" }) do
@@ -88,7 +95,7 @@ function SB.Skin()
     local root = _G.SpellBookFrame
     if not root then return end
     watch(root)
-    if InCombatLockdown() and root:IsProtected() then
+    if InCombatLockdown() then
         DUI.AfterCombat("spellbook-refresh", SB.Refresh)
         return
     end
@@ -141,16 +148,39 @@ function SB.Skin()
             ui:Decor(tab, nt)
             ui:Panel(tab, .20)
             if nt then ui:Coords(nt, .07, .93, .07, .93); ui:Alpha(nt, 1) end
+            for _, suf in ipairs({ "TabardEmblem", "TabardIconFrame" }) do
+                local o = tab[suf] or _G["SpellBookSkillLineTab" .. i .. suf]
+                if o then ui:Alpha(o, 1) end
+            end
+            local checked = tab.GetCheckedTexture and tab:GetCheckedTexture()
+            if checked then
+                local c = DUI.db.general.accent
+                ui:Texture(checked, DUI.media .. "action-checked.tga")
+                ui:Coords(checked, 0, 1, 0, 1)
+                ui:Vertex(checked, c[1], c[2], c[3], .85)
+                ui:Alpha(checked, 1)
+            end
             local hl = tab.GetHighlightTexture and tab:GetHighlightTexture()
             if hl then ui:Highlight(hl) end
         end
     end
 
-    -- Bottom tabs (Spellbook / Professions / Pet / etc.)
+    -- Bottom tabs (Spellbook / Professions / Pet / Core Abilities / etc.) with clean spacing
+    local activeTab = root.bookType
+    local tabX = 12
     for i = 1, 5 do
         local tab = _G["SpellBookFrameTabButton" .. i]
-        if tab then ui:Button(tab) end
+        if tab and tab:IsShown() then
+            local fs = tab.GetFontString and tab:GetFontString()
+            local w = math.max(76, (fs and fs:GetStringWidth() or 64) + 22)
+            ui:Place(tab, w, 24, "TOPLEFT", root, "BOTTOMLEFT", tabX, -2)
+            ui:Button(tab)
+            local isAct = (tab.bookType and tab.bookType == activeTab) or (tab.IsEnabled and not tab:IsEnabled())
+            ui:SetButtonActive(tab, isAct)
+            tabX = tabX + w + 4
+        end
     end
+    if _G.SpellBookFrameTutorialButton then ui:Alpha(_G.SpellBookFrameTutorialButton, 0) end
 
     skinProfessions()
 

@@ -18,7 +18,7 @@ local function target(o)
 end
 local function root(frame,key,label,w,h)
     if not frame then return end
-    ui:Size(frame,w,h);local p=ui:Panel(frame);ui:Decor(frame);ui:Backdrop(frame)
+    ui:Size(frame,w,h);local p=ui:Panel(frame);ui:StripChrome(frame)
     DUI.Style.FinishPanel(p,{enabled=DUI.db.quests.embellish,badge="ui-copy.tga",divider=frame==_G.QuestLogFrame and 342 or nil})
     if frame.GetHitRectInsets then ui:Save(frame).i=true;frame:SetHitRectInsets(0,0,0,0) end
     if frame.IsClampedToScreen then ui:Save(frame).k=true;frame:SetClampedToScreen(true) end
@@ -137,7 +137,11 @@ function Q.Journal()
         ui:Place(_G.QuestLogDailyQuestCount,260,18,"LEFT",_G.QuestLogCount or f,"LEFT",216,0)
     end
     local detached=_G.QuestLogDetailFrame
-    if detached then root(detached,"quest-detail","Описание задания",360,470);heading(_G.QuestLogDetailTitleText,detached);close(_G.QuestLogDetailFrameCloseButton,detached) end
+    if detached then
+        root(detached,"quest-detail","Описание задания",360,470);heading(_G.QuestLogDetailTitleText,detached);close(_G.QuestLogDetailFrameCloseButton,detached)
+        if _G.QuestLogDetailInset then ui:Decor(_G.QuestLogDetailInset);ui:Backdrop(_G.QuestLogDetailInset) end
+    end
+    if _G.QuestLogFrameCompleteButton then ui:Button(_G.QuestLogFrameCompleteButton) end
     local scroll=_G.QuestLogDetailScrollFrame
     if scroll then
         local parent=scroll:GetParent();local attached=parent==f
@@ -189,6 +193,10 @@ function Q.NPC()
         end
     end
     for i=1,6 do reward(_G["QuestProgressItem"..i]) end
+    if _G.QuestNPCModel then
+        ui:StripChrome(_G.QuestNPCModel);ui:Panel(_G.QuestNPCModel,.85)
+        if _G.QuestNPCModelTextFrame then ui:StripChrome(_G.QuestNPCModelTextFrame);ui:Panel(_G.QuestNPCModelTextFrame,.85) end
+    end
 end
 local function contentHeight(child)
     local top=child.GetTop and child:GetTop();if not top then return end
@@ -224,7 +232,7 @@ function Q.Hook()
         if type(_G[name])=="function" and not Q.hooks[name] then Q.hooks[name]=true;hooksecurefunc(name,Q.Request) end
     end
     for _,name in ipairs({"QuestInfo_Display","QuestInfoItem_OnClick"}) do
-        if type(_G[name])=="function" and not Q.hooks[name] then Q.hooks[name]=true;hooksecurefunc(name,function() DUI.Call(Q.Shared);Q.Request() end) end
+        if type(_G[name])=="function" and not Q.hooks[name] then Q.hooks[name]=true;hooksecurefunc(name,Q.Request) end
     end
 end
 function Q.Refresh()
@@ -240,7 +248,6 @@ function Q.Refresh()
         end
         Q.Shared();return
     end
-    Q.Shared()
     for _,name in ipairs(rootNames) do ui:Dress(_G[name],0) end
     Q.Journal();Q.NPC();Q.Shared()
     if Q.measure then Q.measure:SetScript("OnUpdate",function(self) self:SetScript("OnUpdate",nil);DUI.Call(Q.Measure) end) end

@@ -3,7 +3,7 @@
 ## Notes: DaylightUI visual port for Mists of Pandaria 5.4.8.
 ## Notes-ruRU: Визуальный перенос DaylightUI для клиента Mists of Pandaria 5.4.8.
 ## Author: Daylight; personal MoP 5.4.8 adaptation
-## Version: 0.16.0-mop
+## Version: 0.16.1-mop
 ## OptionalDeps: Bagnon, Details, Skada, Recount, Gladius, Auctionator, Clique, MinimapButtonFrame, PvBHub, PvBProgress, PvBResults, PvBForge
 ## SavedVariables: DaylightUI548DB
 

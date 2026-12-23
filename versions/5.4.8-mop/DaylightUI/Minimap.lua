@@ -71,6 +71,7 @@ local function skin(button,label,file)
         if not region.duiOwned then hideArt(region) end
     end
     if button.eye then hideArt(button.eye) end
+    if button.Eye then hideArt(button.Eye) end
     DUI.Style.Shell(button,function() return DUI.db.minimap.border end,5)
     if not Map.labels[button] then
         if file then
@@ -135,52 +136,64 @@ function Map.SkinMBF()
             Map.mbfRestorePanel.duiOwned=true
         end
         if cfg.enabled and cfg.mbf then
+            if restoreBtn.GetBackdrop and not Map.mbfRestoreBackdropSaved then
+                Map.mbfRestoreBackdropSaved=true
+                Map.mbfRestoreBackdrop=restoreBtn:GetBackdrop()
+                Map.mbfRestoreBg={restoreBtn:GetBackdropColor()}
+                Map.mbfRestoreEdge={restoreBtn:GetBackdropBorderColor()}
+            end
             if restoreBtn.SetBackdrop then restoreBtn:SetBackdrop(nil) end
             Map.mbfRestorePanel.duiEnabled=true;Map.mbfRestorePanel:Show()
             DUI.Style.PaintPanel(Map.mbfRestorePanel,{border=cfg.border,opacity=DUI.db.general.opacity})
         else
             Map.mbfRestorePanel.duiEnabled=false;Map.mbfRestorePanel:Hide()
+            if Map.mbfRestoreBackdropSaved and restoreBtn.SetBackdrop then
+                restoreBtn:SetBackdrop(Map.mbfRestoreBackdrop)
+                if Map.mbfRestoreBackdrop and #Map.mbfRestoreBg>=3 then restoreBtn:SetBackdropColor(unpack(Map.mbfRestoreBg)) end
+                if Map.mbfRestoreBackdrop and #Map.mbfRestoreEdge>=3 then restoreBtn:SetBackdropBorderColor(unpack(Map.mbfRestoreEdge)) end
+            end
         end
+    end
+end
+local function hookAnchor(child)
+    if not Map.hooks[child] then child:HookScript("OnShow",function() Map.Request() end);Map.hooks[child]=true end
+    if not child.duiMapAnchorHook then
+        hooksecurefunc(child,"SetPoint",function(self)
+            local target=Map.targets[self]
+            if not target or not DUI.db.minimap.enabled or Map.updating or Map.enforcing then return end
+            if InCombatLockdown() and self:IsProtected() then Map.Request();return end
+            Map.enforcing=true
+            local ok,err=pcall(function()
+                self:SetParent(target.parent);self:ClearAllPoints()
+                self:SetPoint(target.point,target.parent,target.relative,target.x,target.y)
+                self:SetSize(24,24)
+            end)
+            Map.enforcing=false
+            if not ok then DUI.Call(error,err) end
+        end)
+        child.duiMapAnchorHook=true
     end
 end
 function Map.Discover()
     local cfg=DUI.db.minimap
-    -- Collect addon minimap buttons from Minimap, MinimapBackdrop, MinimapCluster,
-    -- AND from MinimapButtonFrame if MBF grabbed them before us when collectAddons is on.
     local parents={Minimap,MinimapBackdrop,MinimapCluster}
-    if cfg.collectAddons and _G.MinimapButtonFrame then
-        table.insert(parents,_G.MinimapButtonFrame)
-        -- Hide MBF's floating container when our built-in drawer owns addon icons
-        if cfg.enabled then
-            _G.MinimapButtonFrame:Hide()
+    if _G.MinimapButtonFrame then
+        if cfg.mbf and not cfg.collectAddons then
+            if Map.hidMBF then _G.MinimapButtonFrame:Show();Map.hidMBF=nil end
+            Map.SkinMBF()
+            return
+        elseif cfg.collectAddons and cfg.enabled then
+            table.insert(parents,_G.MinimapButtonFrame)
+            if _G.MinimapButtonFrame:IsShown() then Map.hidMBF=true;_G.MinimapButtonFrame:Hide() end
             if _G.MBFRestoreButtonFrame then _G.MBFRestoreButtonFrame:Hide() end
         end
-    elseif _G.MinimapButtonFrame and cfg.mbf then
-        Map.SkinMBF()
-        return
     end
     for _,parent in ipairs(parents) do
         if parent then
             for _,child in ipairs({parent:GetChildren()}) do
                 if addonButton(child) then
                     save(child);Map.members[child]=true
-                    if not Map.hooks[child] then child:HookScript("OnShow",function() Map.Request() end);Map.hooks[child]=true end
-                    if not child.duiMapAnchorHook then
-                        hooksecurefunc(child,"SetPoint",function(self)
-                            local target=Map.targets[self]
-                            if not target or not DUI.db.minimap.enabled or Map.updating or Map.enforcing then return end
-                            if InCombatLockdown() and self:IsProtected() then Map.Request();return end
-                            Map.enforcing=true
-                            local ok,err=pcall(function()
-                                self:SetParent(target.parent);self:ClearAllPoints()
-                                self:SetPoint(target.point,target.parent,target.relative,target.x,target.y)
-                                self:SetSize(24,24)
-                            end)
-                            Map.enforcing=false
-                            if not ok then DUI.Call(error,err) end
-                        end)
-                        child.duiMapAnchorHook=true
-                    end
+                    hookAnchor(child)
                 end
             end
         end
@@ -192,7 +205,7 @@ function Map.Discover()
             for _,button in pairs(dbi.objects) do
                 if addonButton(button) and not Map.members[button] then
                     save(button);Map.members[button]=true
-                    if not Map.hooks[button] then button:HookScript("OnShow",function() Map.Request() end);Map.hooks[button]=true end
+                    hookAnchor(button)
                 end
             end
         end
@@ -249,6 +262,8 @@ local function apply()
         end
         Map.panel:Hide();Map.toolbar:Hide();Map.queuebar:Hide();Map.drawer:Hide()
         Map.clock:Hide()
+        if Map.hidMBF and _G.MinimapButtonFrame then _G.MinimapButtonFrame:Show();Map.hidMBF=nil end
+        Map.SkinMBF()
         if DUI.Buffs then DUI.Buffs.Layout() end
         return
     end
@@ -298,6 +313,13 @@ local function apply()
         Map.clock:Show()
         if TimeManagerClockButton:IsShown() then queues=queues+1 end
     end
+    for _,name in ipairs({"MiniMapInstanceDifficulty","GuildInstanceDifficulty","MiniMapChallengeMode"}) do
+        local badge=_G[name]
+        if badge then
+            save(badge);badge:ClearAllPoints();badge:SetPoint("TOPRIGHT",Minimap,"TOPRIGHT",-4,-4)
+        end
+    end
+    if queues>0 then Map.queuebar:Show() else Map.queuebar:Hide() end
     Map.drawer:ClearAllPoints();Map.drawer:SetPoint("TOPRIGHT",queues>0 and Map.queuebar or Map.toolbar,"BOTTOMRIGHT",0,-4)
     Map.Discover();Map.LayoutAddons()
     local margin=cfg.margin or 16
@@ -369,12 +391,16 @@ function Map.Build()
         if Map.drawer:IsShown() then Map.drawer:Hide() else Map.drawer:Show();Map.Request() end
     end)
     Map.toggle.duiBorder=function() return DUI.db.minimap.border end
+    Minimap:EnableMouseWheel(true)
+    Minimap:SetScript("OnMouseWheel",function(self,delta)
+        if delta>0 then if _G.Minimap_ZoomIn then Minimap_ZoomIn() end
+        else if _G.Minimap_ZoomOut then Minimap_ZoomOut() end end
+    end)
+    Map.lateScanner=CreateFrame("Frame")
     DUI.On("ADDON_LOADED",Map.Request)
     DUI.On("PLAYER_ENTERING_WORLD",function()
-        -- Catch addon buttons created slightly after PLAYER_ENTERING_WORLD
         local ticks=0
-        local scanner=CreateFrame("Frame")
-        scanner:SetScript("OnUpdate",function(self,dt)
+        Map.lateScanner:SetScript("OnUpdate",function(self,dt)
             ticks=ticks+dt
             if ticks>=1.5 then
                 self:SetScript("OnUpdate",nil)

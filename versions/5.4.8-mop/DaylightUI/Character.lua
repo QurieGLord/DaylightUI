@@ -160,7 +160,7 @@ function C.Main()
     local root=_G.CharacterFrame;if not root then return end
     save(root).i=true;root:SetHitRectInsets(0,0,0,0);watch(root,"character","Персонаж")
     decor(root)
-    for _,k in ipairs({"Bg","TopTileStreaks","TitleBg","PortraitFrame","TopLeftCorner","TopRightCorner","BottomLeftCorner","BottomRightCorner","TopBorder","BottomBorder","LeftBorder","RightBorder","BtnCornerLeft","BtnCornerRight","ButtonBottomBorder"}) do
+    for _,k in ipairs({"Bg","TopTileStreaks","TitleBg","PortraitFrame","TopLeftCorner","TopRightCorner","BottomLeftCorner","BottomRightCorner","BotLeftCorner","BotRightCorner","TopBorder","BottomBorder","LeftBorder","RightBorder","BtnCornerLeft","BtnCornerRight","ButtonBottomBorder"}) do
         local o=root[k] or _G["CharacterFrame"..k];if o then alpha(o,0) end
     end
     if _G.CharacterFrameInset then decor(_G.CharacterFrameInset);backdrop(_G.CharacterFrameInset) end
@@ -172,7 +172,7 @@ function C.Main()
     for _,name in ipairs(pages) do local f=_G[name];if f then decor(f) end end
     local tabs,total={},0
     for i=1,5 do local b=_G["CharacterFrameTab"..i];if b and b:IsShown() then local t=b:GetFontString();font(t);local w=t and t:GetStringWidth() or 40;tabs[#tabs+1]={b,w,i};total=total+w end end
-    local count=#tabs;local barW=math.min(340,math.max(240,root:GetWidth()-24))
+    local count=#tabs;local barW=math.max(240,root:GetWidth()-24)
     local factor=math.min(1,(barW-math.max(0,count-1)*4-count*12)/math.max(1,total));local x=12
     for _,entry in ipairs(tabs) do
         local b,w,id=entry[1],entry[2]*factor+12,entry[3];place(b,w,24,"BOTTOMLEFT",root,"BOTTOMLEFT",x,-26);control(b);C.controls[b].tab=id;state(b)
@@ -184,11 +184,33 @@ end
 function C.Paper()
     local f=_G.PaperDollFrame;if not f then return end
     if _G.CharacterModelFrame then
+        decor(_G.CharacterModelFrame)
+        for _,suffix in ipairs({"BackgroundTopLeft","BackgroundTopRight","BackgroundBotLeft","BackgroundBotRight","BackgroundOverlay"}) do
+            alpha(_G["CharacterModelFrame"..suffix],0)
+        end
+        for _,suffix in ipairs({"Top","Bottom","Left","Right","TopLeft","TopRight","BottomLeft","BottomRight"}) do
+            alpha(_G["PaperDollInnerBorder"..suffix],0)
+        end
         local modelPanel=panel(_G.CharacterModelFrame,.12)
         local _,class=UnitClass("player");local c=RAID_CLASS_COLORS[class] or {r=.58,g=.50,b=.77}
         DUI.Style.FinishPanel(modelPanel,{enabled=DUI.db.character.embellish,hero=true,color={c.r*.7+.12,c.g*.7+.12,c.b*.7+.12},crest=class and DUI.media.."class\\"..class:lower().."-round.tga" or nil})
     end
-    if _G.CharacterStatsPane then decor(_G.CharacterStatsPane);scrollbar(_G.CharacterStatsPaneScrollBar and _G.CharacterStatsPane) end
+    if _G.CharacterStatsPane then
+        decor(_G.CharacterStatsPane);scrollbar(_G.CharacterStatsPaneScrollBar and _G.CharacterStatsPane)
+        for i=1,7 do
+            local cat=_G["CharacterStatsPaneCategory"..i]
+            if cat then decor(cat);panel(cat,.08) end
+        end
+    end
+    for i=1,3 do
+        local st=_G["PaperDollSidebarTab"..i]
+        if st then decor(st,st.Icon);panel(st,.16);if st.Icon then coords(st.Icon,.07,.93,.07,.93) end end
+    end
+    for _,paneName in ipairs({"PaperDollTitlesPane","PaperDollEquipmentManagerPane"}) do
+        local pane=_G[paneName]
+        if pane then decor(pane);scrollbar(pane) end
+    end
+    for _,btnName in ipairs({"PaperDollEquipmentManagerPaneEquipSet","PaperDollEquipmentManagerPaneSaveSet"}) do control(_G[btnName]) end
     if _G.CharacterFrameExpandButton then control(_G.CharacterFrameExpandButton,"ui-chevron.tga",_G.CharacterFrame and _G.CharacterFrame.Expanded and math.pi/2 or -math.pi/2) end
     for _,list in ipairs({leftSlots,rightSlots}) do
         for _,part in ipairs(list) do
@@ -238,10 +260,10 @@ function C.Reputation()
     local f=_G.ReputationFrame;if not f then return end
     place(_G.ReputationFrameFactionLabel,190,18,"TOPLEFT",f,"TOPLEFT",16,-50)
     place(_G.ReputationFrameStandingLabel,100,18,"TOPRIGHT",f,"TOPRIGHT",-36,-50)
-    place(_G.ReputationListScrollFrame,308,360,"TOPLEFT",f,"TOPLEFT",16,-76);scrollbar(_G.ReputationListScrollFrame)
+    place(_G.ReputationListScrollFrame,296,326,"TOPLEFT",f,"TOPLEFT",16,-74);scrollbar(_G.ReputationListScrollFrame)
     for i=1,15 do
         local name="ReputationBar"..i;local row=_G[name];local status=_G[name.."ReputationBar"]
-        if row then save(row).p=true;row:SetPoint("TOPRIGHT",f,"TOPRIGHT",-36,-78-(i-1)*24);highlight(row:GetHighlightTexture()) end
+        if row then save(row).p=true;row:SetPoint("TOPRIGHT",f,"TOPRIGHT",-36,-76-(i-1)*21);highlight(row:GetHighlightTexture()) end
         bar(status)
         for _,suffix in ipairs({"Background","LeftLine","BottomLine","ReputationBarLeftTexture","ReputationBarRightTexture"}) do alpha(_G[name..suffix],0) end
         local b=_G[name.."ExpandOrCollapseButton"];control(b,"ui-chevron.tga",row and row.isCollapsed and -math.pi/2 or 0)
@@ -267,9 +289,12 @@ function C.Pet()
     decor(_G.PetAttributesFrame);panel(_G.PetAttributesFrame,.10)
     for _,name in ipairs({"PetModelFrameRotateLeftButton","PetModelFrameRotateRightButton","CompanionModelFrameRotateLeftButton","CompanionModelFrameRotateRightButton","CompanionPrevPageButton","CompanionNextPageButton"}) do control(_G[name],"ui-chevron.tga",(name:find("Left") or name:find("Prev")) and math.pi/2 or -math.pi/2) end
     place(_G.PetModelFrame,318,224,"TOPLEFT",f,"TOPLEFT",21,-78)
+    alpha(_G.PetModelFrameShadowOverlay,0)
     place(_G.CompanionModelFrame,288,160,"TOPLEFT",_G.PetPaperDollFrameCompanionFrame or f,"TOPLEFT",36,-90)
     place(_G.PetAttributesFrame,230,78,"TOPLEFT",f,"TOPLEFT",65,-320)
-    place(_G.PetPaperDollFrameExpBar,312,10,"BOTTOMLEFT",f,"BOTTOMLEFT",24,90);bar(_G.PetPaperDollFrameExpBar);alpha(_G.PetPaperDollXPBar1,0)
+    place(_G.PetPaperDollFrameExpBar,312,10,"BOTTOMLEFT",f,"BOTTOMLEFT",24,90);bar(_G.PetPaperDollFrameExpBar)
+    if _G.PetPaperDollFrameExpBar then decor(_G.PetPaperDollFrameExpBar,_G.PetPaperDollFrameExpBar:GetStatusBarTexture()) end
+    alpha(_G.PetPaperDollXPBar1,0)
     place(_G.PetPaperDollCloseButton,120,22,"BOTTOMRIGHT",f,"BOTTOMRIGHT",-16,44);control(_G.PetPaperDollCloseButton)
     local tabs={};for i=1,3 do local b=_G["PetPaperDollFrameTab"..i];if b and b:IsShown() then tabs[#tabs+1]={b,i} end end
     local step=(328-math.max(0,#tabs-1)*4)/math.max(1,#tabs)
@@ -291,14 +316,14 @@ function C.Extras()
     end
     local edit=_G.GearManagerDialogPopupEditBox;if edit then decor(edit);backdrop(edit);panel(edit,.15);font(edit) end
     for _,prefix in ipairs({"GearSetButton","GearManagerDialogPopupButton"}) do for i=1,80 do local b=_G[prefix..i];if b then C.Slot(b,b.icon or _G[prefix..i.."Icon"] or b:GetNormalTexture()) end end end
-    local flyout=_G.PaperDollFrameItemFlyout
+    local flyout=_G.EquipmentFlyoutFrame or _G.PaperDollFrameItemFlyout
     if flyout then
         decor(flyout);if flyout.buttonFrame then decor(flyout.buttonFrame);panel(flyout.buttonFrame,.6) end
         for _,b in pairs(flyout.buttons or {}) do local name=b:GetName();C.Slot(b,name and _G[name.."IconTexture"] or b.icon) end
     end
     local token=_G.TokenFrame
     if token then
-        local container=_G.TokenFrameContainer;place(container,308,348,"TOPLEFT",token,"TOPLEFT",16,-76);scrollbar(container)
+        local container=_G.TokenFrameContainer;place(container,296,324,"TOPLEFT",token,"TOPLEFT",16,-74);scrollbar(container)
         for _,b in ipairs(container and container.buttons or {}) do
             width(b,304)
             alpha(b.categoryLeft,0);alpha(b.categoryRight,0);highlight(b.highlight);font(b.name);font(b.count,nil,true)
@@ -322,7 +347,11 @@ function C.Reset()
         s.active=false
         if s.a then o:SetAlpha(s.alpha) end;if s.f then o:SetFont(unpack(s.font)) end;if s.c then o:SetTextColor(unpack(s.color)) end
         if s.t then o:SetTexture(s.texture) end;if s.v then o:SetVertexColor(unpack(s.vertex)) end;if s.u then o:SetTexCoord(unpack(s.coords)) end
-        if s.b then o:SetBackdrop(s.backdrop);o:SetBackdropColor(unpack(s.bg));o:SetBackdropBorderColor(unpack(s.edge)) end
+        if s.b then
+            o:SetBackdrop(s.backdrop)
+            if s.backdrop and s.bg and #s.bg>=3 then o:SetBackdropColor(unpack(s.bg)) end
+            if s.backdrop and s.edge and #s.edge>=3 then o:SetBackdropBorderColor(unpack(s.edge)) end
+        end
         if s.p then o:ClearAllPoints();for _,p in ipairs(s.points) do o:SetPoint(unpack(p)) end end
         if s.z then o:SetSize(s.width,s.height) elseif s.w then o:SetWidth(s.width) end
         if s.i then o:SetHitRectInsets(unpack(s.hit)) end;if s.k then o:SetClampedToScreen(s.clamped) end
@@ -334,8 +363,8 @@ function C.Reset()
     for _,t in pairs(C.tracks) do t:Hide() end
 end
 function C.Hook()
-    for _,name in ipairs({"CharacterFrame_ShowSubFrame","CharacterFrame_TabBoundsCheck","CharacterFrame_Expand","CharacterFrame_Collapse","PaperDollFrame_UpdateStats","PaperDollItemSlotButton_Update","PaperDollFrameItemFlyout_Show","PlayerTitleFrame_UpdateTitles","PlayerTitlePickerScrollFrame_Update",
-        "ReputationFrame_Update","PetPaperDollFrame_Update","PetPaperDollFrame_UpdateTabs","PetPaperDollFrame_UpdateIsAvailable","GearManagerDialog_Update","GearManagerDialogPopup_Update","TokenFrame_Update","TokenFrame_UpdatePopup"}) do
+    for _,name in ipairs({"CharacterFrame_ShowSubFrame","CharacterFrame_TabBoundsCheck","CharacterFrame_Expand","CharacterFrame_Collapse","PaperDollFrame_UpdateStats","PaperDollItemSlotButton_Update","EquipmentFlyout_Show","PaperDollFrameItemFlyout_Show",
+        "ReputationFrame_Update","PetPaperDollFrame_Update","PetPaperDollFrame_UpdateTabs","PetPaperDollFrame_UpdateIsAvailable","TokenFrame_Update","TokenFrame_UpdatePopup"}) do
         if type(_G[name])=="function" and not C.hooks[name] then C.hooks[name]=true;hooksecurefunc(name,C.Request) end
     end
 end

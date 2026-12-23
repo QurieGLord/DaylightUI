@@ -131,6 +131,9 @@ function Movers.DrawGrid()
     Movers.centerY:ClearAllPoints();Movers.centerY:SetPoint("LEFT",UIParent,"LEFT",0,0);Movers.centerY:SetSize(w,pixel)
     Movers.centerX:SetVertexColor(.9,.88,1,.6);Movers.centerY:SetVertexColor(.9,.88,1,.6)
     local step=DUI.db.general.grid
+    -- Cap grid density so small snap steps (e.g. 4px) don't spawn 1000+ textures.
+    local drawStep=step
+    while (w/drawStep + h/drawStep) > 180 do drawStep=drawStep*2 end
     local c=DUI.db.general.accent
     Movers.guideX:SetVertexColor(c[1],c[2],c[3],.65);Movers.guideY:SetVertexColor(c[1],c[2],c[3],.65)
     if not Movers.activeEntry then Movers.guideX:Hide();Movers.guideY:Hide() end
@@ -140,13 +143,13 @@ function Movers.DrawGrid()
         local texture=Movers.lines[index]
         if not texture then texture=Movers.grid:CreateTexture(nil,"BACKGROUND");texture:SetTexture(DUI.Style.white);Movers.lines[index]=texture end
         texture:ClearAllPoints()
-        local major=math.abs(offset/step)%4==0
+        local major=math.abs(offset/drawStep)%4==0
         texture:SetVertexColor(c[1],c[2],c[3],offset==0 and .24 or major and .14 or .065)
         texture:SetPoint("BOTTOMLEFT",UIParent,"BOTTOMLEFT",vertical and w/2+offset or 0,vertical and 0 or h/2+offset)
         texture:SetSize(vertical and DUI.Style.Pixel(UIParent) or w,vertical and h or DUI.Style.Pixel(UIParent));texture:Show()
     end
-    for offset=0,w/2,step do line(true,offset);if offset>0 then line(true,-offset) end end
-    for offset=0,h/2,step do line(false,offset);if offset>0 then line(false,-offset) end end
+    for offset=0,w/2,drawStep do line(true,offset);if offset>0 then line(true,-offset) end end
+    for offset=0,h/2,drawStep do line(false,offset);if offset>0 then line(false,-offset) end end
     for i=index+1,#Movers.lines do Movers.lines[i]:Hide() end
 end
 function Movers.Register(key, frame, config, options)
@@ -217,6 +220,13 @@ function Movers.Refresh()
             handle:ClearAllPoints();handle:SetPoint("CENTER",frame,"CENTER")
             local ratio=frame:GetEffectiveScale()/UIParent:GetEffectiveScale()
             handle:SetSize(math.max(24,frame:GetWidth()*ratio),math.max(24,frame:GetHeight()*ratio))
+            local top=handle:GetTop()
+            handle.text:ClearAllPoints()
+            if top and UIParent:GetHeight() and top > UIParent:GetHeight() - 28 then
+                handle.text:SetPoint("TOPLEFT",handle,"BOTTOMLEFT",0,-4)
+            else
+                handle.text:SetPoint("BOTTOMLEFT",handle,"TOPLEFT",0,4)
+            end
         end
         if Movers.unlocked and active then
             handle:Show()
@@ -228,7 +238,7 @@ end
 function Movers.SetUnlocked(unlocked)
     DUI.AfterCombat("unlock",function()
         if not Movers.done then
-            Movers.done=DUI.Style.Button(UIParent,"Готово · ЛКМ двигать · Колесо 1px · ПКМ сброс",380,function() Movers.returnToOptions=true;Movers.SetUnlocked(false) end)
+            Movers.done=DUI.Style.Button(UIParent,"Готово · ЛКМ двигать · Колесо 1px (Shift X / Ctrl 5px) · ПКМ сброс",460,function() Movers.returnToOptions=true;Movers.SetUnlocked(false) end)
             Movers.done:SetPoint("TOP",UIParent,"TOP",0,-20);Movers.done:SetFrameStrata("TOOLTIP");Movers.done:SetFrameLevel(110);DUI.Style.PaintButton(Movers.done)
         end
         if unlocked and not Movers.unlocked then
@@ -256,6 +266,15 @@ function Movers.Build()
     if tracker then
         Movers.Register("quests",tracker,function() return DUI.db.general end,
             {label="Задания и достижения",position=true,restore=true,autoPosition=true,active=function() return tracker:IsShown() end})
+        if type(UIParent_ManageFramePositions)=="function" then
+            hooksecurefunc("UIParent_ManageFramePositions",function()
+                if InCombatLockdown() or not DUI.db or not DUI.db.layout or not DUI.db.layout.quests then return end
+                Movers.Position("quests",tracker)
+                if tracker:GetHeight() > UIParent:GetHeight() * 0.72 then
+                    tracker:SetHeight(math.floor(UIParent:GetHeight() * 0.72))
+                end
+            end)
+        end
     end
 end
 function Movers.Reset()

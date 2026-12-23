@@ -37,13 +37,13 @@ DB.defaults = {
         player = { enabled = true, width = 187, height = 43, power = 11, portrait = true,
             format = "value", x = -210, y = -170 },
         target = { enabled = true, width = 187, height = 43, power = 11, portrait = true,
-            format = "percent", x = 210, y = -170 },
+            format = "percent", x = 210, y = -170, auras = true, auraSize = 22 },
         targettarget = { enabled = true, width = 100, height = 24, power = 4, portrait = false,
             format = "percent", x = 380, y = -170 },
         pet = { enabled = true, width = 100, height = 24, power = 4, portrait = false,
             format = "percent", x = -250, y = -235 },
         focus = { enabled = true, width = 153, height = 34, power = 7, portrait = true,
-            format = "percent", x = -420, y = -70 },
+            format = "percent", x = -420, y = -70, auras = true, auraSize = 18 },
         party = { enabled = true, width = 170, height = 34, power = 7, portrait = false,
             format = "percent", x = -440, y = 155, gap = 12 },
         raid = { enabled = true, width = 84, height = 34, power = 4, portrait = false,
@@ -189,6 +189,7 @@ function DB.Validate(profile)
             cfg.x = number(cfg.x, -3000, 3000, default.x)
             cfg.y = number(cfg.y, -2000, 2000, default.y)
             if default.gap then cfg.gap = number(cfg.gap, 0, 40, default.gap) end
+            if default.auraSize then cfg.auraSize = math.floor(number(cfg.auraSize, 14, 36, default.auraSize)) end
             if cfg.format ~= "value" and cfg.format ~= "percent" and cfg.format ~= "both" then
                 cfg.format = default.format
             end

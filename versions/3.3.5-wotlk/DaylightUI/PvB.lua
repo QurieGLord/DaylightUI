@@ -48,10 +48,10 @@ local function skinScrollButton(ui, b, cfg)
             ui:Font(t, cfg.fontSize)
             ui:Color(t, col[1], col[2], col[3], 1)
         end
-        if panel and panel.bg then
+        if panel and panel.SetVertexColor then
             local alpha = hover and on and .34 or .20
-            local c = th.panel or { .16, .17, .20 }
-            panel.bg:SetVertexColor(c[1], c[2], c[3], alpha)
+            local c = th.panelBg or { .16, .17, .20 }
+            panel:SetVertexColor(c[1], c[2], c[3], alpha)
         end
     end
     paint(false)
@@ -157,16 +157,27 @@ local function skinWindow(ui, cfg, data, scrollChildren, progressBar)
         end
     end
 
-    if data.closeButton then
-        if data.closeButton:GetFrameLevel() < f:GetFrameLevel() + 4 then
-            data.closeButton:SetFrameLevel(f:GetFrameLevel() + 4)
+    local closeBtn = data.closeButton
+    if not closeBtn then
+        for _, ch in ipairs({ f:GetChildren() }) do
+            if ch:GetObjectType() == "Button" and ch:GetWidth() >= 20 and ch:GetWidth() <= 36 and ch:GetHeight() == ch:GetWidth() then
+                local nt = ch:GetNormalTexture()
+                local tex = nt and tostring(nt:GetTexture() or "") or ""
+                if tex:lower():find("minimizebutton") or tex:lower():find("close") then closeBtn = ch; break end
+            end
         end
-        ui:Place(data.closeButton, 24, 24, "TOPRIGHT", f, "TOPRIGHT", -10, -10)
-        ui:Button(data.closeButton, "ui-close.tga")
+    end
+    if closeBtn then
+        if closeBtn:GetFrameLevel() < f:GetFrameLevel() + 4 then
+            closeBtn:SetFrameLevel(f:GetFrameLevel() + 4)
+        end
+        ui:Place(closeBtn, 24, 24, "TOPRIGHT", f, "TOPRIGHT", -10, -10)
+        ui:Button(closeBtn, "ui-close.tga")
     end
 
-    if data.bgScroll then
-        ui:Scrollbar(data.bgScroll)
+    local bgScroll = data.bgScroll or _G.PvBHubMoPBGScroll
+    if bgScroll then
+        ui:Scrollbar(bgScroll)
     end
     for _, sf in ipairs(data.scrollFrames or {}) do
         ui:Scrollbar(sf)
@@ -202,6 +213,13 @@ local function hookAddon(key, addon, ui, cfgFn)
     addon.OnSkinRefresh = function()
         if prev then prev() end
         if cfgFn().enabled then P.Request() end
+    end
+    for _, method in ipairs({ "SelectTab", "RefreshBattlegrounds" }) do
+        if type(addon[method]) == "function" then
+            hooksecurefunc(addon, method, function()
+                if cfgFn().enabled then P.Request() end
+            end)
+        end
     end
 end
 

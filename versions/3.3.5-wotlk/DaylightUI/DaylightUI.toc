@@ -3,7 +3,7 @@
 ## Notes: DaylightUI visual port for the original 3.3.5a client. Development alpha.
 ## Notes-ruRU: Визуальный перенос DaylightUI для клиента 3.3.5a. Ранняя версия.
 ## Author: Daylight; personal WotLK adaptation
-## Version: 0.15.1-alpha
+## Version: 0.15.2-alpha
 ## OptionalDeps: !!!_VirtualPlates, TidyPlates, Kui_Nameplates, Bagnon, Talented, Details, Skada, Recount, Gladius, PvBHub, PvBProgress, PvBResults, PvBForge
 ## SavedVariables: DaylightUI335DB
 

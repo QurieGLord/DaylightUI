@@ -8,12 +8,17 @@ local colors={cast={{.36,.23,.07},{.94,.75,.34}},channel={{.08,.32,.29},{.35,.85
 local function palette(f,kind)
     local pair=colors[kind];f.body.bar:SetColors(pair[1],pair[2])
 end
+local function wakeRunner()
+    if Casts.runner then Casts.runner:Show() end
+end
 local function finish(f,failed,event)
     if not f.data then return end
     f.data=nil;f.hold=GetTime()+(failed and .5 or .16)
     palette(f,failed and "failed" or "done");f.body.bar:SetValue(100,true)
+    if f.spark then f.spark:Hide() end
     if failed then f.body.label:SetText(event=="UNIT_SPELLCAST_INTERRUPTED" and "Прервано" or "Неудача") end
     f.body.timer:SetText("")
+    wakeRunner()
 end
 function Casts.Sync(unit,reset)
     local f=Casts.frames[unit];if not f then return end
@@ -30,7 +35,7 @@ function Casts.Sync(unit,reset)
     end
     f.data={name=text or name,texture=texture,start=startMS/1000,finish=endMS/1000,
         id=id,channel=channel,locked=locked and true or false,guid=UnitGUID(unit)}
-    f.hold=nil;f:Show()
+    f.hold=nil;f:Show();wakeRunner()
     palette(f,locked and "locked" or channel and "channel" or "cast")
     f.body.label:SetText(f.data.name);f.icon:SetTexture(texture)
 end
@@ -41,8 +46,11 @@ function Casts.Event(event,unit,spell,rank,id)
         if event=="UNIT_SPELLCAST_STOP" and (f.data.channel or (id and f.data.id and id~=f.data.id)) then return end
         if event=="UNIT_SPELLCAST_CHANNEL_STOP" and not f.data.channel then return end
         finish(f,false,event)
-    elseif event=="UNIT_SPELLCAST_FAILED" or event=="UNIT_SPELLCAST_INTERRUPTED" then
-        if f.data and not (id and f.data.id and id~=f.data.id) then finish(f,true,event) end
+    elseif event=="UNIT_SPELLCAST_FAILED" then
+        -- Channels have no cast id; a failed GCD spell press must not abort an active channel.
+        if f.data and not f.data.channel and not (id and f.data.id and id~=f.data.id) then finish(f,true,event) end
+    elseif event=="UNIT_SPELLCAST_INTERRUPTED" then
+        if f.data and (f.data.channel or not (id and f.data.id and id~=f.data.id)) then finish(f,true,event) end
     elseif (event=="UNIT_SPELLCAST_INTERRUPTIBLE" or event=="UNIT_SPELLCAST_NOT_INTERRUPTIBLE") and f.data then
         f.data.locked=event=="UNIT_SPELLCAST_NOT_INTERRUPTIBLE"
         palette(f,f.data.locked and "locked" or f.data.channel and "channel" or "cast")
@@ -50,26 +58,35 @@ function Casts.Event(event,unit,spell,rank,id)
 end
 function Casts.Render(f,now)
     local cfg=DUI.db.castbars[f.unit]
-    if not cfg.enabled then f:Hide();return end
+    if not cfg.enabled then f:Hide();return false end
     if Casts.preview or (DUI.Movers.unlocked and not f.data and not f.hold) then
         f:Show();f:SetAlpha(Casts.preview and 1 or .65)
         local pct=Casts.preview and (now%2.5)/2.5 or .45
         palette(f,f.unit=="focus" and "locked" or f.unit=="target" and "channel" or "cast")
         f.body.bar:SetValue(pct*100,true);f.body.label:SetText(labels[f.unit]);f.body.timer:SetText(cfg.timer and "1.4" or "")
         f.icon:SetTexture("Interface\\Icons\\Spell_Nature_Lightning")
-        return
+        if f.spark then
+            local bw=f.body.bar.fullWidth or 0
+            f.spark:ClearAllPoints();f.spark:SetPoint("CENTER",f.body.bar,"LEFT",bw*pct,0);f.spark:Show()
+        end
+        return true
     end
     f:SetAlpha(1)
-    if f.hold then if now>=f.hold then f.hold=nil;f:Hide() end;return end
+    if f.hold then if now>=f.hold then f.hold=nil;f:Hide();return false end;return true end
     local data=f.data
-    if not data then f:Hide();return end
-    if UnitGUID(f.unit)~=data.guid then f.data=nil;f:Hide();return end
+    if not data then f:Hide();return false end
+    if UnitGUID(f.unit)~=data.guid then f.data=nil;f:Hide();return false end
     local duration=data.finish-data.start
     local left=math.max(0,data.finish-now)
-    if left<=0 then finish(f,false);return end
-    local pct=data.channel and left/duration or (now-data.start)/duration
-    f.body.bar:SetValue(math.max(0,math.min(100,pct*100)),true)
+    if left<=0 then finish(f,false);return true end
+    local pct=math.max(0,math.min(1,data.channel and left/duration or (now-data.start)/duration))
+    f.body.bar:SetValue(pct*100,true)
+    if f.spark then
+        local bw=f.body.bar.fullWidth or 0
+        f.spark:ClearAllPoints();f.spark:SetPoint("CENTER",f.body.bar,"LEFT",bw*pct,0);f.spark:Show()
+    end
     if cfg.timer then f.body.timer:SetFormattedText("%.1f",left) else f.body.timer:SetText("") end
+    return true
 end
 function Casts.SuppressStock()
     for _,pair in ipairs({{CastingBarFrame,"player"},{TargetFrameSpellBar,"target"},{FocusFrameSpellBar,"focus"},{PetCastingBarFrame,"pet"}}) do
@@ -80,30 +97,40 @@ function Casts.SuppressStock()
         end
     end
 end
+function Casts.Reposition(unit)
+    local f=Casts.frames[unit];if not f or not DUI.db then return end
+    local cfg=DUI.db.castbars[unit]
+    local anchor=DUI.UnitFrames and DUI.UnitFrames.roots and DUI.UnitFrames.roots[unit]
+    local extraY=unit=="player" and DUI.UnitFrames.ClassPowerHeight and DUI.UnitFrames.ClassPowerHeight() or 0
+    f:ClearAllPoints()
+    if cfg.attach and anchor then f:SetPoint("TOPLEFT",anchor,"BOTTOMLEFT",0,-8-extraY)
+    else
+        f:SetPoint("CENTER",UIParent,"CENTER",0,unit=="player" and -250 or unit=="target" and -290 or unit=="focus" and -330 or -370)
+        DUI.Movers.Position("cast_"..unit,f)
+    end
+end
 function Casts.Refresh()
     Casts.SuppressStock()
     for _,unit in ipairs(units) do
         local f=Casts.frames[unit];local cfg=DUI.db.castbars[unit]
         local anchor=DUI.UnitFrames.roots[unit]
         local width=cfg.attach and anchor and anchor:GetWidth() or cfg.width
-        f:SetSize(width,cfg.height);f:ClearAllPoints()
-        local extraY=unit=="player" and DUI.UnitFrames.ClassPowerHeight and DUI.UnitFrames.ClassPowerHeight() or 0
-        if cfg.attach and anchor then f:SetPoint("TOPLEFT",anchor,"BOTTOMLEFT",0,-8-extraY)
-        else
-            f:SetPoint("CENTER",UIParent,"CENTER",0,unit=="player" and -250 or unit=="target" and -290 or unit=="focus" and -330 or -370)
-            DUI.Movers.Position("cast_"..unit,f)
-        end
+        f:SetSize(width,cfg.height)
+        Casts.Reposition(unit)
         local offset=cfg.icon and cfg.height+5 or 0
         f.iconBox:SetSize(cfg.height,cfg.height)
         if cfg.icon then f.iconBox:Show() else f.iconBox:Hide() end
         f.body:ClearAllPoints();f.body:SetPoint("TOPLEFT",f,"TOPLEFT",offset,0)
         f.body:Layout(math.max(40,width-offset),cfg.height,cfg.border,cfg.fontSize)
+        if f.spark then f.spark:SetSize(3,math.max(4,cfg.height-2*(cfg.border+1))) end
         Casts.Sync(unit);Casts.Render(f,GetTime())
     end
+    wakeRunner()
 end
 function Casts.SetPreview(enabled)
     Casts.preview=enabled and not InCombatLockdown()
     for unit,f in pairs(Casts.frames) do if not Casts.preview then Casts.Sync(unit) end;Casts.Render(f,GetTime()) end
+    if Casts.preview then wakeRunner() end
 end
 function Casts.Build()
     Casts.hidden=CreateFrame("Frame",nil,UIParent);Casts.hidden:Hide()
@@ -111,6 +138,9 @@ function Casts.Build()
         local key=unit
         local f=CreateFrame("Frame",nil,UIParent);f.unit=unit;f:EnableMouse(false)
         f.body=DUI.Style.ProgressPanel(f)
+        f.spark=f.body.over:CreateTexture(nil,"ARTWORK")
+        f.spark:SetTexture(DUI.Style.white);f.spark:SetBlendMode("ADD")
+        f.spark:SetVertexColor(1,1,1,.65);f.spark:Hide()
         f.iconBox=CreateFrame("Frame",nil,f);f.iconBox:EnableMouse(false);f.iconBox:SetPoint("TOPLEFT",f,"TOPLEFT")
         DUI.Style.Shell(f.iconBox,1,3)
         f.icon=f.iconBox:CreateTexture(nil,"ARTWORK");f.icon:SetPoint("TOPLEFT",f.iconBox,"TOPLEFT",1,-1)
@@ -120,7 +150,12 @@ function Casts.Build()
             {label=labels[unit],position=true,onMoved=function(frame) local cfg=DUI.db.castbars[key];if cfg.attach then cfg.width=math.max(80,math.min(800,frame:GetWidth())) end;cfg.attach=false end})
     end
     Casts.runner=CreateFrame("Frame")
-    Casts.runner:SetScript("OnUpdate",function() local now=GetTime();for _,f in pairs(Casts.frames) do Casts.Render(f,now) end end)
+    Casts.runner:Hide()
+    Casts.runner:SetScript("OnUpdate",function(self)
+        local now,active=GetTime(),false
+        for _,f in pairs(Casts.frames) do if Casts.Render(f,now) then active=true end end
+        if not active then self:Hide() end
+    end)
     if type(TargetFrame_CreateSpellbar)=="function" then
         hooksecurefunc("TargetFrame_CreateSpellbar",function() DUI.AfterCombat("stock-casts",Casts.SuppressStock) end)
     end

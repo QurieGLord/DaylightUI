@@ -46,10 +46,27 @@ function P.SkinBlizzardPVP()
         for i = 1, 3 do
             local cat = queue["CategoryButton" .. i]
             if cat then
-                ui:Decor(cat)
+                ui:Decor(cat, cat.Icon)
                 ui:Panel(cat, .18)
-                if cat.Icon then ui:Coords(cat.Icon, .07, .93, .07, .93) end
+                if cat.Icon then ui:Coords(cat.Icon, .07, .93, .07, .93); ui:Alpha(cat.Icon, 1) end
+                local hl = cat.GetHighlightTexture and cat:GetHighlightTexture()
+                if hl then ui:Highlight(hl) end
             end
+        end
+    end
+
+    -- Bottom tabs on PVPUIFrame
+    local activeTab = root.selectedTab or (PanelTemplates_GetSelectedTab and PanelTemplates_GetSelectedTab(root)) or 1
+    local tabX = 12
+    for i = 1, 2 do
+        local tab = _G["PVPUIFrameTab" .. i]
+        if tab and tab:IsShown() then
+            local fs = tab.GetFontString and tab:GetFontString()
+            local w = math.max(92, (fs and fs:GetStringWidth() or 72) + 24)
+            ui:Place(tab, w, 24, "TOPLEFT", root, "BOTTOMLEFT", tabX, -2)
+            ui:Button(tab)
+            ui:SetButtonActive(tab, i == activeTab)
+            tabX = tabX + w + 4
         end
     end
 
@@ -57,9 +74,14 @@ function P.SkinBlizzardPVP()
     if honor then
         ui:Decor(honor)
         if honor.Inset then ui:Decor(honor.Inset); ui:Panel(honor.Inset, .12) end
-        if honor.RoleInset then ui:Decor(honor.RoleInset); ui:Panel(honor.RoleInset, .12) end
+        if honor.BonusFrame then
+            ui:Decor(honor.BonusFrame)
+            for _, key in ipairs({ "RandomBGButton", "CallToArmsButton", "Arena1Button", "WorldPVP1Button", "WorldPVP2Button" }) do
+                local b = honor.BonusFrame[key]
+                if b then ui:Decor(b); ui:Panel(b, .16); local hl = b.GetHighlightTexture and b:GetHighlightTexture(); if hl then ui:Highlight(hl) end end
+            end
+        end
         if _G.HonorFrameSpecificFrameScrollBar then ui:Scrollbar(_G.HonorFrameSpecificFrame) end
-        if _G.HonorFrameQueueButton then ui:Button(_G.HonorFrameQueueButton) end
         if _G.HonorFrameSoloQueueButton then ui:Button(_G.HonorFrameSoloQueueButton) end
         if _G.HonorFrameGroupQueueButton then ui:Button(_G.HonorFrameGroupQueueButton) end
         if _G.HonorFrameTypeDropDown then ui:Decor(_G.HonorFrameTypeDropDown); ui:FlatPanel(_G.HonorFrameTypeDropDown, .20) end
@@ -69,11 +91,23 @@ function P.SkinBlizzardPVP()
     if conquest then
         ui:Decor(conquest)
         if conquest.Inset then ui:Decor(conquest.Inset); ui:Panel(conquest.Inset, .12) end
+        if conquest.ShadowOverlay then ui:Alpha(conquest.ShadowOverlay, 0) end
+        if conquest.ConquestBar then
+            ui:Decor(conquest.ConquestBar)
+            ui:FlatPanel(conquest.ConquestBar, .20)
+        end
         for _, key in ipairs({ "Arena2v2", "Arena3v3", "Arena5v5", "RatedBG" }) do
             local b = conquest[key]
             if b then ui:Decor(b); ui:Panel(b, .16) end
         end
-        if _G.ConquestJoinButton then ui:Button(_G.ConquestJoinButton) end
+        if conquest.JoinButton then ui:Button(conquest.JoinButton) end
+    end
+
+    local teams = _G.PVPArenaTeamsFrame
+    if teams then
+        ui:Decor(teams)
+        if teams.Inset then ui:Decor(teams.Inset); ui:Panel(teams.Inset, .12) end
+        if teams.AddMemberButton then ui:Button(teams.AddMemberButton) end
     end
 
     local wargames = _G.WarGamesFrame
@@ -83,6 +117,10 @@ function P.SkinBlizzardPVP()
         if _G.WarGamesFrameScrollFrame then ui:Scrollbar(_G.WarGamesFrameScrollFrame) end
         if _G.WarGamesFrameInfoScrollFrame then ui:Scrollbar(_G.WarGamesFrameInfoScrollFrame) end
         if _G.WarGameStartButton then ui:Button(_G.WarGameStartButton) end
+        if _G.WarGamesFrameDescription then
+            local th = DUI.Style.Theme()
+            ui:Color(_G.WarGamesFrameDescription, th.text[1], th.text[2], th.text[3], 1)
+        end
     end
 
     if not DUI.Movers.entries["pvp"] then
@@ -107,7 +145,17 @@ local function skinGladiusFrame(frame)
     if not on then
         p.duiEnabled = false
         p:Hide()
+        if frame.duiSavedBackdrop and frame.SetBackdrop then
+            frame:SetBackdrop(frame.duiSavedBackdrop)
+            if frame.duiSavedBg and #frame.duiSavedBg >= 3 then frame:SetBackdropColor(unpack(frame.duiSavedBg)) end
+            if frame.duiSavedEdge and #frame.duiSavedEdge >= 3 then frame:SetBackdropBorderColor(unpack(frame.duiSavedEdge)) end
+        end
         return
+    end
+    if frame.GetBackdrop and not frame.duiSavedBackdrop then
+        frame.duiSavedBackdrop = frame:GetBackdrop()
+        frame.duiSavedBg = { frame:GetBackdropColor() }
+        frame.duiSavedEdge = { frame:GetBackdropBorderColor() }
     end
     if frame.SetBackdrop then frame:SetBackdrop(nil) end
     p.duiEnabled = true
@@ -131,6 +179,10 @@ end
 
 function P.SkinGladius()
     if not _G.Gladius then return end
+    if InCombatLockdown() then
+        DUI.AfterCombat("pvp-gladius", P.SkinGladius)
+        return
+    end
     for i = 1, 5 do
         local f = _G["GladiusButtonFramearena" .. i]
         if f then skinGladiusFrame(f) end
@@ -140,7 +192,9 @@ end
 function P.Hook()
     for _, name in ipairs({
         "PVPUIFrame_ShowFrame", "HonorFrame_UpdateQueueButtons",
+        "HonorFrameBonusFrame_Update", "HonorFrameSpecificList_Update",
         "ConquestFrame_Update", "WarGamesFrame_Update",
+        "PVPArenaTeamsFrame_ShowTeam", "PVPArenaTeamsFrame_UpdateTeams",
     }) do
         if type(_G[name]) == "function" and not P.hooks[name] then
             P.hooks[name] = true

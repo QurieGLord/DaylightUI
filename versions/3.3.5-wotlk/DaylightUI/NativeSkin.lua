@@ -36,7 +36,9 @@ function Kit.New(config,request)
         if not o then return end
         local r=self:Save(o);local current={o:GetFont()}
         if r.f and self.shared[o] and not equal(current,r.appliedFont) then r.font=current end
-        r.f=true;o:SetFont(DUI.Style.Font(number and "number" or nil),n or config().fontSize,"");r.appliedFont={o:GetFont()}
+        local flags=current[3] or ""
+        if flags~="OUTLINE" and flags~="THICKOUTLINE" then flags="" end
+        r.f=true;o:SetFont(DUI.Style.Font(number and "number" or nil),n or config().fontSize,flags);r.appliedFont={o:GetFont()}
     end
     function S:NativeColor(o)
         local r=self.saved[o];local current={o:GetTextColor()}
@@ -84,6 +86,29 @@ function Kit.New(config,request)
     function S:StripChrome(frame)
         if not frame then return end
         self:Decor(frame);self:Backdrop(frame)
+        local name=frame:GetName()
+        for _,key in ipairs({"Bg","TopTileStreaks","TitleBg","Portrait","portrait","PortraitFrame","portraitFrame",
+            "TopLeftCorner","topLeftCorner","TopRightCorner","BottomLeftCorner","BottomRightCorner",
+            "BotLeftCorner","BotRightCorner","TopBorder","topBorderBar","BottomBorder","LeftBorder","leftBorderBar",
+            "RightBorder","BtnCornerLeft","BtnCornerRight","ButtonBottomBorder","InsetBg","bg"}) do
+            local o=frame[key] or (name and _G[name..key])
+            if o and not self.owned[o] then self:Alpha(o,0) end
+        end
+        for _,key in ipairs({"Inset","LeftInset","RightInset","InsetRight","BottomInset","MoneyInset","MoneyBg",
+            "MoneyFrameInset","MoneyFrameBorder","ExtraCurrencyInset","ExtraCurrencyBg","RoleInset","SideInset"}) do
+            local child=frame[key] or (name and _G[name..key])
+            if child and not self.owned[child] and child.GetRegions then
+                self:Decor(child);self:Backdrop(child)
+            end
+        end
+        for _,child in ipairs({frame:GetChildren()}) do
+            if not self.owned[child] and not child.duiLightPanel then
+                local cname=child:GetName()
+                if cname and (cname:find("Inset$") or cname:find("InsetRight$") or cname:find("MoneyBg$") or cname:find("CurrencyBg$")) then
+                    self:Decor(child);self:Backdrop(child)
+                end
+            end
+        end
     end
     function S:Panel(frame,factor)
         if not frame then return end
@@ -114,11 +139,17 @@ function Kit.New(config,request)
         if r.icon then r.icon:SetAlpha(on and 1 or .35) end
         local t=b.GetFontString and b:GetFontString()
         if t then
-            local th=DUI.Style.Theme();local col=on and th.text or th.disabled
+            local th=DUI.Style.Theme();local col=r.activeColor or (on and th.text or th.disabled)
             self:Font(t);self:Color(t,col[1],col[2],col[3],1)
             local measured=t:GetStringWidth();local limit=math.max(8,b:GetWidth()-12)
             if measured>limit then self:Font(t,math.max(9,config().fontSize*limit/measured)) end
         end
+    end
+    function S:SetButtonActive(b,active)
+        local r=self.controls[b];if not r then return end
+        local c=DUI.db.general.accent
+        r.activeColor=active and {c[1],c[2],c[3]} or nil
+        self:ButtonState(b)
     end
     function S:Button(b,file,rotation)
         if not b then return end
@@ -143,9 +174,13 @@ function Kit.New(config,request)
         local name=scroll:GetName().."ScrollBar";local bar=_G[name];if not bar then return end
         local thumb=bar:GetThumbTexture();self:Decor(scroll);self:Decor(bar,thumb)
         self:Place(bar,10,math.max(24,scroll:GetHeight()-24),"TOPLEFT",scroll,"TOPRIGHT",4,-12);bar:SetPoint("BOTTOMLEFT",scroll,"BOTTOMRIGHT",4,12)
-        if thumb then self:Texture(thumb,DUI.Style.white);self:Coords(thumb,0,1,0,1);self:Vertex(thumb,.65,.62,.74,.8);self:Size(thumb,5,24) end
+        if thumb then
+            local c=DUI.db.general.accent
+            self:Texture(thumb,DUI.Style.white);self:Coords(thumb,0,1,0,1)
+            self:Vertex(thumb,c[1]*0.7+0.25,c[2]*0.7+0.25,c[3]*0.7+0.25,.85);self:Size(thumb,5,24)
+        end
         if not self.tracks[bar] then local t=bar:CreateTexture(nil,"BACKGROUND");self.owned[t]=true;t:SetTexture(DUI.Style.white);t:SetPoint("TOP",bar,"TOP");t:SetPoint("BOTTOM",bar,"BOTTOM");t:SetWidth(2);self.tracks[bar]=t end
-        self.tracks[bar]:SetVertexColor(.7,.68,.8,.12);self.tracks[bar]:Show()
+        local th=DUI.Style.Theme();self.tracks[bar]:SetVertexColor(th.muted[1],th.muted[2],th.muted[3],.18);self.tracks[bar]:Show()
         for i,suffix in ipairs({"ScrollUpButton","ScrollDownButton"}) do local b=_G[name..suffix];self:Place(b,12,12,"CENTER",bar,i==1 and "TOP" or "BOTTOM",0,i==1 and 7 or -7);self:Button(b,"ui-chevron.tga",i==1 and math.pi or 0) end
     end
     function S:Dress(frame,depth)
@@ -172,7 +207,11 @@ function Kit.New(config,request)
             if r.c and (not self.shared[o] or equal({o:GetTextColor()},r.appliedColor)) then o:SetTextColor(unpack(r.color)) end
             if r.d and o:GetText()==r.appliedText then o:SetText(r.originalText) end
             if r.t then o:SetTexture(r.texture) end;if r.v then o:SetVertexColor(unpack(r.vertex)) end;if r.u then o:SetTexCoord(unpack(r.coords)) end
-            if r.b then o:SetBackdrop(r.backdrop);o:SetBackdropColor(unpack(r.bg));o:SetBackdropBorderColor(unpack(r.edge)) end
+            if r.b then
+                o:SetBackdrop(r.backdrop)
+                if r.backdrop and r.bg and #r.bg>=3 then o:SetBackdropColor(unpack(r.bg)) end
+                if r.backdrop and r.edge and #r.edge>=3 then o:SetBackdropBorderColor(unpack(r.edge)) end
+            end
             if r.p then o:ClearAllPoints();for _,p in ipairs(r.points) do o:SetPoint(unpack(p)) end end
             if r.z then o:SetSize(r.width,r.height) elseif r.w and (not self.shared[o] or o:GetWidth()==r.appliedWidth) then o:SetWidth(r.width) end
             if r.l then o:SetFrameStrata(r.strata);o:SetFrameLevel(r.level) end

@@ -123,11 +123,16 @@ function Options.ShowSection(key)
     end
     local group=key=="unitframes" and (Options.unit=="common" and "unitcommon" or "units") or key
     for _,row in ipairs(Options.rows[group]) do
-        row:ClearAllPoints(); row:SetPoint("TOPLEFT",Options.content,"TOPLEFT",0,y)
-        row:SetHeight(key=="nameplates" and 42 or 48)
-        row.control:SetValue(row.resolve()[row.key]); row:Show(); y=y-(key=="nameplates" and 44 or 51)
+        if row.resolve()[row.key]~=nil then
+            row:ClearAllPoints(); row:SetPoint("TOPLEFT",Options.content,"TOPLEFT",0,y)
+            row:SetHeight(key=="nameplates" and 42 or 48)
+            row.control:SetValue(row.resolve()[row.key]); row:Show(); y=y-(key=="nameplates" and 44 or 51)
+        end
     end
-    local checks=Options.pageChecks[Options.unit=="common" and key=="unitframes" and "unitcommon" or key]
+    local checks={}
+    for _,row in ipairs(Options.pageChecks[Options.unit=="common" and key=="unitframes" and "unitcommon" or key]) do
+        if row.resolve()[row.key]~=nil then table.insert(checks,row) end
+    end
     local checkTop=y
     for index,row in ipairs(checks) do
         row:ClearAllPoints()
@@ -190,9 +195,21 @@ function Options.RefreshTheme()
     local idle=th.isSlate and {0.82,0.83,0.88} or {0.72,0.72,0.78}
     Options.title:SetText("DaylightUI"); Options.title:SetTextColor(unpack(c))
     if Options.navBar then Options.navBar:GetThumbTexture():SetVertexColor(c[1],c[2],c[3],.6) end
+    local ec=DUI.Style.EdgeColor()
     for _,row in ipairs(Options.controls or {}) do
         row.control:GetThumbTexture():SetVertexColor(c[1],c[2],c[3],1)
         row.control:SetBackdropColor(th.deepBg[1], th.deepBg[2], th.deepBg[3], 1)
+        row.control:SetBackdropBorderColor(ec[1], ec[2], ec[3], 0.9)
+    end
+    for _,swatch in ipairs(Options.swatches or {}) do
+        if swatch.duiSwatchColor then
+            local sc=swatch.duiSwatchColor
+            swatch.label:SetTextColor(sc[1],sc[2],sc[3],1)
+        elseif swatch.duiIsClassSwatch then
+            local _,cls=UnitClass("player")
+            local cc=cls and RAID_CLASS_COLORS[cls]
+            if cc then swatch.label:SetTextColor(cc.r,cc.g,cc.b,1) end
+        end
     end
     for _,row in ipairs(Options.checks or {}) do
         local mark=row:GetCheckedTexture();if mark then mark:SetVertexColor(c[1],c[2],c[3],1) end
@@ -244,6 +261,9 @@ function Options.Build()
     local navContent=CreateFrame("Frame",nil,nav);navContent:SetSize(158,#order*28-2);nav:SetScrollChild(navContent);Options.navScroll=nav
     local navBar=CreateFrame("Slider",nil,f);navBar:EnableMouse(true);navBar:SetOrientation("VERTICAL");navBar:SetSize(4,420)
     navBar:SetPoint("TOPRIGHT",nav,"TOPRIGHT",-3,0);navBar:SetMinMaxValues(0,math.max(0,navContent:GetHeight()-nav:GetHeight()));navBar:SetValueStep(1)
+    local navTrack=f:CreateTexture(nil,"BACKGROUND");navTrack:SetTexture(DUI.Style.white)
+    navTrack:SetPoint("TOP",navBar,"TOP");navTrack:SetPoint("BOTTOM",navBar,"BOTTOM");navTrack:SetWidth(2)
+    navTrack:SetVertexColor(0.5,0.5,0.55,0.20)
     navBar:SetThumbTexture(DUI.Style.white);navBar:GetThumbTexture():SetSize(4,math.max(24,420*math.min(1,420/navContent:GetHeight())))
     local accent=DUI.db.general.accent;navBar:GetThumbTexture():SetVertexColor(accent[1],accent[2],accent[3],.6)
     navBar:SetScript("OnValueChanged",function(_,value) nav:SetVerticalScroll(value) end);navBar:SetValue(0);Options.navBar=navBar
@@ -287,7 +307,7 @@ function Options.Build()
             {"Рамки менеджера","border",1,6,1},{"Прозрачность фона","opacity",0.2,1,0.05},
             {"Тень","shadow",0,1,0.05},{"Мягкость цветов","softness",0,0.6,0.05}},
         units={{"Ширина","width",60,400,1},{"Высота","height",20,90,1},
-            {"Полоса ресурса","power",0,18,1},{"Толщина рамки (0 — общая)","border",0,10,1}},
+            {"Полоса ресурса","power",0,18,1},{"Толщина рамки (0 — общая)","border",0,10,1},{"Размер аур","auraSize",14,36,1}},
         unitcommon={{"Толщина рамок","unitBorder",1,10,1,general},{"Время плавного перехода","smoothTime",0.04,0.4,0.01,general}},
         chat={{"Размер текста чата","fontSize",9,20,1},{"Прозрачность панели","background",0,1,0.05},
             {"Внешняя рамка","border",1,6,1},{"Разделитель поля ввода","inputBorder",1,6,1},{"Подчёркивание вкладок","tabBorder",1,6,1}},
@@ -333,7 +353,7 @@ function Options.Build()
         nameplates={check("Оформлять неймплейты","enabled"),check("Здоровье в процентах","healthText"),check("Показывать уровень","level"),
             check("Полоса каста","casts"),check("Рейдовые метки","markers"),check("Дракон элиты","elite"),check("Боевая подсветка","threat")},
         general={}, layout={check("Привязка к сетке (sticky frames)","sticky",general)},
-        unitframes={check("Включить рамки","enabled"),check("Портрет класса","portrait")},
+        unitframes={check("Включить рамки","enabled"),check("Портрет класса","portrait"),check("Баффы и дебаффы над рамкой","auras")},
         unitcommon={check("Скруглять все рамки","rounded",general),check("Заменять стандартные рамки","replaceUnitFrames",general),
             check("Плавное обновление полос","smoothBars",general)},
         chat={check("Стилизовать чат","enabled"),check("Мягкая фактура окна","embellish")}, tooltip={check("Стилизовать подсказки","enabled")},
@@ -351,23 +371,34 @@ function Options.Build()
     Options.resetLayout:SetPoint("TOPLEFT",Options.unlock,"BOTTOMLEFT",0,-10)
     Options.font=DUI.Style.Button(content,"",230,function() cycleFont("font") end)
     Options.numberFont=DUI.Style.Button(content,"",230,function() cycleFont("numberFont") end)
+    local function snapshotLayers(root, store)
+        store[root] = {root:GetFrameStrata(), root:GetFrameLevel()}
+        for _, child in ipairs({root:GetChildren()}) do snapshotLayers(child, store) end
+    end
+    local function restoreLayers(store)
+        for frame, pair in pairs(store) do
+            frame:SetFrameStrata(pair[1]); frame:SetFrameLevel(pair[2])
+        end
+    end
     Options.color=DUI.Style.Button(content,"Акцент интерфейса",230,function()
         local cfg=DUI.db.general; local previous={unpack(cfg.accent)}
         ColorPickerFrame:Hide(); ColorPickerFrame.hasOpacity=false
         ColorPickerFrame.opacityFunc=nil; ColorPickerFrame.previousValues=previous
-        if not ColorPickerFrame.duiSavedStrata then
-            ColorPickerFrame.duiSavedStrata=ColorPickerFrame:GetFrameStrata()
-            ColorPickerFrame.duiSavedLevel=ColorPickerFrame:GetFrameLevel()
+        if not ColorPickerFrame.duiHooked then
+            ColorPickerFrame.duiHooked=true
             ColorPickerFrame:HookScript("OnHide",function(self)
-                if self.duiRestoreLayer then
-                    self.duiRestoreLayer=nil
-                    self:SetFrameStrata(self.duiSavedStrata);self:SetFrameLevel(self.duiSavedLevel)
+                if self.duiRestoreLayers then
+                    local saved=self.duiRestoreLayers; self.duiRestoreLayers=nil
+                    restoreLayers(saved)
                 end
             end)
         end
-        ColorPickerFrame.duiRestoreLayer=true
+        local saved={}; snapshotLayers(ColorPickerFrame, saved)
+        ColorPickerFrame.duiRestoreLayers=saved
         Options.Layer(ColorPickerFrame,90)
-        ColorPickerFrame.func=function() cfg.accent={ColorPickerFrame:GetColorRGB()}; changed() end
+        local pickerFunc=function() cfg.accent={ColorPickerFrame:GetColorRGB()}; changed() end
+        Options.activePickerFunc=pickerFunc
+        ColorPickerFrame.func=pickerFunc
         ColorPickerFrame.cancelFunc=function() cfg.accent=previous; changed() end
         ColorPickerFrame:SetColorRGB(unpack(previous)); ColorPickerFrame:Show()
     end)
@@ -385,6 +416,8 @@ function Options.Build()
         local b=DUI.Style.Button(content,preset.name,72,function()
             DUI.db.general.accent={col[1],col[2],col[3]}; changed()
         end)
+        b.duiSwatchColor=col
+        if DUI.Style.textEntries[b.label] then DUI.Style.textEntries[b.label].preserveColor=true end
         b.label:SetTextColor(col[1],col[2],col[3])
         table.insert(Options.swatches,b)
     end
@@ -393,6 +426,8 @@ function Options.Build()
         local cc=cls and RAID_CLASS_COLORS[cls]
         if cc then DUI.db.general.accent={cc.r,cc.g,cc.b}; changed() end
     end)
+    classBtn.duiIsClassSwatch=true
+    if DUI.Style.textEntries[classBtn.label] then DUI.Style.textEntries[classBtn.label].preserveColor=true end
     table.insert(Options.swatches,classBtn)
     Options.castPreview=DUI.Style.Button(content,"Образцы кастбаров",220,function() DUI.CastBars.SetPreview(not DUI.CastBars.preview) end)
     Options.platePreview=DUI.Style.Button(content,"Образец неймплейта",220,function() DUI.Nameplates.SetPreview(not DUI.Nameplates.preview) end)
@@ -403,20 +438,31 @@ function Options.Build()
     for _,s in ipairs(Options.swatches) do table.insert(Options.extras,s) end
     local profileLabel=DUI.Style.Text(f,11); profileLabel:SetPoint("BOTTOMLEFT",f,"BOTTOMLEFT",20,56); profileLabel:SetText("Профиль")
     local edit=CreateFrame("EditBox","DaylightUI335ProfileName",f,"InputBoxTemplate")
-    edit:EnableMouse(true);edit:SetAutoFocus(false); edit:SetSize(190,24); edit:SetPoint("LEFT",profileLabel,"RIGHT",15,0); edit:SetMaxLetters(40)
+    edit:EnableMouse(true);edit:SetAutoFocus(false); edit:SetSize(190,26); edit:SetPoint("LEFT",profileLabel,"RIGHT",15,0); edit:SetMaxLetters(40)
+    for _,suffix in ipairs({"Left","Middle","Right"}) do local t=_G["DaylightUI335ProfileName"..suffix]; if t then t:SetAlpha(0) end end
+    edit:SetTextInsets(8,8,0,0)
+    DUI.Style.Shell(edit,1,4)
     edit:SetScript("OnEscapePressed",edit.ClearFocus); Options.profile=edit
-    local select=DUI.Style.Button(f,"Открыть / создать",150,function()
-        DUI.DB.Select(edit:GetText()); edit:ClearFocus(); Options.ShowSection(Options.section)
+    local select=DUI.Style.Button(f,"Открыть / создать",142,function()
+        if not DUI.DB.Select(edit:GetText()) then DUI.Print("Укажи корректное имя профиля.") end
+        edit:ClearFocus(); Options.ShowSection(Options.section)
     end)
-    select:SetPoint("LEFT",edit,"RIGHT",15,0)
-    local clone=DUI.Style.Button(f,"Копия текущего",140,function()
+    select:SetPoint("LEFT",edit,"RIGHT",12,0)
+    local clone=DUI.Style.Button(f,"Копия",84,function()
         if not DUI.DB.Clone(edit:GetText()) then DUI.Print("Укажи новое имя профиля.") end
         edit:ClearFocus(); Options.ShowSection(Options.section)
     end)
-    clone:SetPoint("LEFT",select,"RIGHT",10,0)
+    clone:SetPoint("LEFT",select,"RIGHT",8,0)
+    local resetProf=DUI.Style.Button(f,"Сброс профиля",122,function()
+        DUI.DB.Reset(); edit:ClearFocus(); Options.ShowSection(Options.section)
+        DUI.Print("Профиль «"..DUI.DB.name.."» сброшен к значениям по умолчанию.")
+    end)
+    resetProf:SetPoint("LEFT",clone,"RIGHT",8,0)
     Options.notice=DUI.Style.Text(f,10); Options.notice:SetPoint("BOTTOMLEFT",f,"BOTTOMLEFT",20,18)
     Options.notice:SetText("Настройки сохраняются автоматически.")
-    f:SetScript("OnHide",function() if ColorPickerFrame:IsShown() then ColorPickerFrame:Hide() end end)
+    f:SetScript("OnHide",function()
+        if ColorPickerFrame:IsShown() and ColorPickerFrame.func==Options.activePickerFunc then ColorPickerFrame:Hide() end
+    end)
     Options.Layer(f,40)
     f:Hide()
 end

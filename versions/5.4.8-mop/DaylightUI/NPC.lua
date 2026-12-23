@@ -39,7 +39,7 @@ local function reset(ui,rows)
     end
 end
 local function root(ui,f,kind,label,w,h,badge)
-    ui:Size(f,w,h);ui:Decor(f);ui:Backdrop(f);ui:Save(f).i=true;f:SetHitRectInsets(0,0,0,0)
+    ui:Size(f,w,h);ui:StripChrome(f);ui:Save(f).i=true;f:SetHitRectInsets(0,0,0,0)
     ui:Save(f).k=true;f:SetClampedToScreen(true)
     local p=ui:Panel(f);DUI.Style.FinishPanel(p,{enabled=DUI.db.npc.embellish,intensity=.55,headerHeight=44,glint=false,badge=badge})
     if not N.watched[f] then
@@ -74,8 +74,15 @@ function N.Gossip()
     root(gossip,f,"gossip","Диалог с NPC",360,470,"ui-chat.tga")
     gossip:Decor(_G.GossipFrameGreetingPanel);gossip:Decor(_G.GossipNpcNameFrame);gossip:Alpha(_G.GossipFramePortrait,0)
     heading(gossip,_G.GossipFrameNpcNameText,f);close(gossip,_G.GossipFrameCloseButton,f)
+    local friend=_G.NPCFriendshipStatusBar
+    local scrollTop=-54
+    if friend and friend:IsShown() then
+        gossip:Decor(friend,friend:GetStatusBarTexture());gossip:FlatPanel(friend,.22)
+        place(gossip,friend,260,12,"TOP",f,"TOP",0,-42)
+        scrollTop=-64
+    end
     local scroll=_G.GossipGreetingScrollFrame;local child=_G.GossipGreetingScrollChildFrame
-    place(gossip,scroll,312,356,"TOPLEFT",f,"TOPLEFT",16,-54);gossip:Scrollbar(scroll)
+    place(gossip,scroll,312,410+scrollTop,"TOPLEFT",f,"TOPLEFT",16,scrollTop);gossip:Scrollbar(scroll)
     gossip:Width(child,312);auto(gossip,_G.GossipGreetingText,296,"TOPLEFT",child,"TOPLEFT",8,-8)
     gossip:Font(_G.GossipGreetingText);gossip:ReadableInline(_G.GossipGreetingText,{.86,.87,.93});gossip:Color(_G.GossipGreetingText,.86,.87,.93,1)
     for i=1,NUMGOSSIPBUTTONS or 32 do
@@ -113,7 +120,7 @@ function N.TrainerRow(b)
 end
 function N.Filter()
     local f=_G.ClassTrainerFrameFilterDropDown;if not f or not config("trainer")().enabled then return end
-    place(trainer,f,156,22,"TOPRIGHT",ClassTrainerFrame,"TOPRIGHT",-16,-80);trainer:Decor(f)
+    place(trainer,f,156,22,"TOPRIGHT",ClassTrainerFrame,"TOPRIGHT",-16,-30);trainer:Decor(f)
     local t=_G.ClassTrainerFrameFilterDropDownText;place(trainer,t,120,18,"LEFT",f,"LEFT",8,0);trainer:Font(t,math.min(12,DUI.db.npc.fontSize));trainer:Color(t,.91,.92,.97,1)
     local b=_G.ClassTrainerFrameFilterDropDownButton;place(trainer,b,156,22,"TOPLEFT",f,"TOPLEFT",0,0);trainer:Button(b,"ui-chevron.tga")
     local p=trainer:Panel(f,.25);p:ClearAllPoints();p:SetAllPoints(f);DUI.Style.PaintPanel(p)
@@ -135,18 +142,30 @@ function N.Trainer()
     local p=trainer:Panel(f)
     DUI.Style.FinishPanel(p,{enabled=DUI.db.npc.embellish,intensity=.55,badge="ui-section-character.tga",headerHeight=44,glint=false})
     trainer:Dress(f,0)
+    heading(trainer,_G.ClassTrainerFrameTitleText,f)
     close(trainer,_G.ClassTrainerFrameCloseButton,f)
+    if _G.ClassTrainerStatusBar then
+        local sb=_G.ClassTrainerStatusBar
+        trainer:Decor(sb,sb:GetStatusBarTexture());trainer:FlatPanel(sb,.20)
+        if sb:GetStatusBarTexture() then trainer:Texture(sb:GetStatusBarTexture(),DUI.media.."bar-center.tga") end
+    end
     N.Filter()
     local scroll=_G.ClassTrainerScrollFrame
     if scroll then
         trainer:Scrollbar(scroll)
         for _,b in ipairs(scroll.buttons or {}) do
-            trainer:Decor(b);trainer:Panel(b,.14)
-            if b.icon then trainer:Coords(b.icon,.07,.93,.07,.93) end
+            trainer:Decor(b,b.icon);trainer:Panel(b,.14)
+            if b.icon then trainer:Coords(b.icon,.07,.93,.07,.93);trainer:Alpha(b.icon,1) end
+            if b.lock then trainer:Alpha(b.lock,1) end
+            if b.selectedTex then trainer:Highlight(b.selectedTex);trainer:Alpha(b.selectedTex,1) end
         end
     end
     if _G.ClassTrainerTrainButton then trainer:Button(_G.ClassTrainerTrainButton) end
-    if _G.ClassTrainerFrameSkillStepButton then trainer:Decor(_G.ClassTrainerFrameSkillStepButton);trainer:Panel(_G.ClassTrainerFrameSkillStepButton,.18) end
+    local step=_G.ClassTrainerFrameSkillStepButton
+    if step then
+        trainer:Decor(step,step.icon);trainer:Panel(step,.18)
+        if step.icon then trainer:Coords(step.icon,.07,.93,.07,.93);trainer:Alpha(step.icon,1) end
+    end
     if not DUI.Movers.entries["npc-trainer"] then
         DUI.Movers.Register("npc-trainer",f,config("trainer"),{label="Учитель",position=true,restore=true,active=function() return config("trainer")().enabled and f:IsShown() end})
     end
@@ -168,13 +187,12 @@ function N.Measure()
         if _G.GossipSpacerFrame then objects[#objects+1]=GossipSpacerFrame end
         measure(gossip,_G.GossipGreetingScrollFrame,_G.GossipGreetingScrollChildFrame,objects)
     end
-    if config("trainer")().enabled then measure(trainer,_G.ClassTrainerDetailScrollFrame,_G.ClassTrainerDetailScrollChildFrame,{_G.ClassTrainerSkillDescription,_G.ClassTrainerSkillRequirements,_G.ClassTrainerDetailMoneyFrame,_G.ClassTrainerSkillIcon}) end
 end
 function N.QueueMeasure() if N.measure then N.measure:SetScript("OnUpdate",function(self) self:SetScript("OnUpdate",nil);DUI.Call(N.Measure) end) end end
 function N.Hook()
     for _,name in ipairs({"GossipFrameUpdate","GossipFrameAvailableQuestsUpdate","GossipFrameActiveQuestsUpdate","GossipFrameOptionsUpdate"}) do if type(_G[name])=="function" and not N.hooks[name] then N.hooks[name]=true;hooksecurefunc(name,function() DUI.Call(N.Gossip) end) end end
     if type(_G.GossipResize)=="function" and not N.hooks.GossipResize then N.hooks.GossipResize=true;hooksecurefunc("GossipResize",function(b) if b and (b:GetName() or ""):find("GossipTitleButton",1,true)==1 then DUI.Call(N.GossipRow,b) end end) end
-    for _,name in ipairs({"ClassTrainerFrame_Update","ClassTrainer_SetSelection","ClassTrainer_ShowSkillDetails","ClassTrainer_HideSkillDetails"}) do if type(_G[name])=="function" and not N.hooks[name] then N.hooks[name]=true;hooksecurefunc(name,function() DUI.Call(N.Trainer) end) end end
+    for _,name in ipairs({"ClassTrainerFrame_Update","ClassTrainer_SetSelection"}) do if type(_G[name])=="function" and not N.hooks[name] then N.hooks[name]=true;hooksecurefunc(name,function() DUI.Call(N.Trainer) end) end end
     if type(_G.ClassTrainerFrameFilterDropDown_OnLoad)=="function" and not N.hooks.ClassTrainerFrameFilterDropDown_OnLoad then N.hooks.ClassTrainerFrameFilterDropDown_OnLoad=true;hooksecurefunc("ClassTrainerFrameFilterDropDown_OnLoad",function() DUI.Call(N.Filter) end) end
     if type(_G.UIDropDownMenu_Initialize)=="function" and not N.hooks.UIDropDownMenu_Initialize then N.hooks.UIDropDownMenu_Initialize=true;hooksecurefunc("UIDropDownMenu_Initialize",function(f) if f==_G.ClassTrainerFrameFilterDropDown then DUI.Call(N.Filter) end end) end
     if type(_G.ToggleDropDownMenu)=="function" and not N.hooks.ToggleDropDownMenu then N.hooks.ToggleDropDownMenu=true;hooksecurefunc("ToggleDropDownMenu",function() if UIDROPDOWNMENU_OPEN_MENU==_G.ClassTrainerFrameFilterDropDown and config("trainer")().enabled then N.Filter();if DUI.Maps then DUI.Maps.Menus() end end end) end

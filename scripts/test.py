@@ -42,6 +42,7 @@ def check_version(lua, ver_name: str, addon_dir: Path):
 
     # 2) Smoke load + themes (including monokai & midnight) + Options + Movers + Tooltip + Chat
     lua_files = ",".join(f'"{f}"' for f in files)
+    build = 50400 if ver_name.startswith("5.") else 30300
     code = f'''
 local function makeObj(kind, name, parent, isRegion)
     local o = {{ _kind = kind, _name = name, _parent = parent, _children = {{}}, _regions = {{}}, _scripts = {{}}, _events = {{}}, _points = {{}}, _shown = true, _alpha = 1, _w = 200, _h = 100, _level = 1, _scale = 1, _strata = "MEDIUM", _text = "", _val = 50, _min = 0, _max = 100 }}
@@ -169,6 +170,18 @@ _G.hooksecurefunc = function() end
 _G.debugstack = function() return "" end
 _G.geterrorhandler = function() return function(e) error(e) end end
 _G.date = os.date
+_G.GetBuildInfo = function() return "x", "0", "x", {build} end
+_G.UnitAura = function(_, i) if i == 1 then return "Aura", "", "Interface\\\\Icons\\\\X", 2, "Magic", 10, 105, "player", true end end
+_G.UnitLevel = function() return 90 end
+_G.UnitClassification = function() return "elite" end
+_G.GetQuestDifficultyColor = function() return {{r=1,g=0.8,b=0}} end
+_G.UnitCanAttack = function() return true end
+_G.UnitIsGhost = function() return false end
+if {build} >= 50000 then
+    _G.UnitGetIncomingHeals = function() return 5000 end
+    _G.UnitGetTotalAbsorbs = function() return 8000 end
+    _G.GetSpecialization = function() return 1 end
+end
 
 local ns = {{}}
 for _, f in ipairs({{{lua_files}}}) do
@@ -181,6 +194,12 @@ for _, th in ipairs({{"slate", "monokai", "midnight", "dark"}}) do
     ns.Refresh()
 end
 ns.Options.Toggle()
+for _, key in ipairs({{"general","unitframes","castbars","nameplates","chat","tooltip","buffs","minimap","maps","actionbars","inventory","character","quests","commerce","npc","talents","pvp","meters","layout","player","target","focus","raid","common"}}) do
+    ns.Options.ShowSection(key)
+end
+ns.UnitFrames.SetPreview(true)
+for _, f in ipairs(ns.UnitFrames.frames) do ns.UnitFrames.Update(f) end
+ns.UnitFrames.SetPreview(false)
 ns.Movers.SetUnlocked(true)
 ns.Movers.SetUnlocked(false)
 ns.Tooltip.Paint(GameTooltip, true)

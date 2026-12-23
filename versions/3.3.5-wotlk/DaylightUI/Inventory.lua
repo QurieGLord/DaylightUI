@@ -381,7 +381,14 @@ function Inv.HookBagnon()
                     if rec then
                         local s=Inv.saved[frame.titleFrame]
                         if s then
-                            s.points={};for i=1,frame.titleFrame:GetNumPoints() do s.points[i]={frame.titleFrame:GetPoint(i)} end
+                            local usesSort=false
+                            local fresh={}
+                            for i=1,frame.titleFrame:GetNumPoints() do
+                                local pt={frame.titleFrame:GetPoint(i)}
+                                if pt[2]==rec.sort then usesSort=true end
+                                fresh[i]=pt
+                            end
+                            if not usesSort then s.points=fresh end
                         end
                     end
                     if not Inv.refreshing and not (InCombatLockdown() and frame:IsProtected()) then DUI.Call(Inv.SkinBagnon,frame) end

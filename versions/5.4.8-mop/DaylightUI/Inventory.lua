@@ -182,7 +182,7 @@ local function panel(frame,kind,bank)
     if not rec then
         rec={kind=kind};Inv.windows[frame]=rec
         rec.panel=CreateFrame("Frame",nil,frame);rec.panel:EnableMouse(false)
-        if bank then rec.panel:SetPoint("TOPLEFT",frame,"TOPLEFT",12,-12);rec.panel:SetPoint("BOTTOMRIGHT",frame,"BOTTOMRIGHT",-30,70)
+        if bank and not DUI.isMoP then rec.panel:SetPoint("TOPLEFT",frame,"TOPLEFT",12,-12);rec.panel:SetPoint("BOTTOMRIGHT",frame,"BOTTOMRIGHT",-30,70)
         else rec.panel:SetAllPoints(frame) end
         DUI.Style.Shell(rec.panel,function() return DUI.db.inventory.border end,7)
     end
@@ -280,6 +280,13 @@ function Inv.SkinContainer(frame)
             restore=true,active=function() return frame:IsShown() and frame:GetID()==id end})
         DUI.Movers.Position(key,frame)
     end
+    local search=_G.BagItemSearchBox
+    if search and frame:GetID()==0 then
+        if on then
+            for _,suf in ipairs({"Left","Middle","Right"}) do alpha(_G["BagItemSearchBox"..suf],0) end
+            search.duiEnabled=true;DUI.Style.Shell(search,function() return DUI.db.inventory.border end,4);font(search,DUI.db.inventory.fontSize)
+        else search.duiEnabled=false;DUI.Style.HideRound(search);restore(search) end
+    end
     sortButton(frame,rec);Inv.UpdateSortButtons()
 end
 function Inv.SkinBank()
@@ -289,9 +296,25 @@ function Inv.SkinBank()
         if region:GetObjectType()=="Texture" then if on then alpha(region,0) else restore(region) end
         elseif on and region:GetObjectType()=="FontString" then font(region,DUI.db.inventory.fontSize) else restore(region) end
     end
-    Inv.Control(BankCloseButton,on,"×");Inv.Control(BankFramePurchaseButton,on,nil,false)
+    for _,cname in ipairs({"BankFrameMoneyFrameInset","BankFrameMoneyFrameBorder","BankPortraitTexture"}) do
+        local o=_G[cname]
+        if o then
+            if o.GetRegions then
+                for _,r in ipairs({o:GetRegions()}) do if r:GetObjectType()=="Texture" then if on then alpha(r,0) else restore(r) end end end
+            elseif on then alpha(o,0) else restore(o) end
+        end
+    end
+    local bankClose=_G.BankFrameCloseButton or _G.BankCloseButton
+    Inv.Control(bankClose,on,"×");Inv.Control(BankFramePurchaseButton,on,nil,false)
+    local bankSearch=_G.BankItemSearchBox
+    if bankSearch then
+        if on then
+            for _,suf in ipairs({"Left","Middle","Right"}) do alpha(_G["BankItemSearchBox"..suf],0) end
+            bankSearch.duiEnabled=true;DUI.Style.Shell(bankSearch,function() return DUI.db.inventory.border end,4);font(bankSearch,DUI.db.inventory.fontSize)
+        else bankSearch.duiEnabled=false;DUI.Style.HideRound(bankSearch);restore(bankSearch) end
+    end
     if on then
-        point(BankCloseButton,"TOPRIGHT",rec.panel,"TOPRIGHT",-6,-6)
+        point(bankClose,"TOPRIGHT",rec.panel,"TOPRIGHT",-6,-6)
         point(BankFrameTitleText,"TOPLEFT",rec.panel,"TOPLEFT",14,-8);font(BankFrameTitleText,DUI.db.inventory.fontSize+1)
         fonts(BankFramePurchaseInfo,2);fonts(BankFrameMoneyFrame,2)
         DUI.Movers.Position("bank_window",BankFrame)
@@ -382,7 +405,14 @@ function Inv.HookBagnon()
                     if rec then
                         local s=Inv.saved[frame.titleFrame]
                         if s then
-                            s.points={};for i=1,frame.titleFrame:GetNumPoints() do s.points[i]={frame.titleFrame:GetPoint(i)} end
+                            local usesSort=false
+                            local fresh={}
+                            for i=1,frame.titleFrame:GetNumPoints() do
+                                local pt={frame.titleFrame:GetPoint(i)}
+                                if pt[2]==rec.sort then usesSort=true end
+                                fresh[i]=pt
+                            end
+                            if not usesSort then s.points=fresh end
                         end
                     end
                     if not Inv.refreshing and not (InCombatLockdown() and frame:IsProtected()) then DUI.Call(Inv.SkinBagnon,frame) end

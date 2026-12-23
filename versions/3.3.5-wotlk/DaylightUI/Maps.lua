@@ -189,7 +189,7 @@ function Maps.World()
         {"WorldMapLevelDownButton","ui-chevron.tga"},{"WorldMapZoomOutButton"}}) do world:Button(_G[entry[1]],entry[2],entry[3]) end
     for _,name in ipairs({"WorldMapContinentDropDown","WorldMapZoneDropDown","WorldMapLevelDropDown","WorldMapZoneMinimapDropDown"}) do dropdown(name) end
     if not small then fullHeader(p) end
-    for _,name in ipairs({"WorldMapTrackQuest","WorldMapQuestShowObjectives"}) do
+    for _,name in ipairs({"WorldMapTrackQuest","WorldMapQuestShowObjectives","WorldMapShowDigSites"}) do
         local b=_G[name]
         if b then
             local checked=b:GetCheckedTexture();world:Decor(b,checked);world:Panel(b,.12)
@@ -259,7 +259,9 @@ function Maps.Zone()
         button:SetSize(18,18);button:SetPoint("RIGHT",bar,"RIGHT",-25,0)
         button:SetScript("OnClick",function(self) ToggleDropDownMenu(1,nil,BattlefieldMinimapTabDropDown,self,0,0) end)
     end
-    Maps.zoneTitle:SetWidth(math.max(40,width-60));Maps.zoneTitle:SetFont(DUI.Style.Font(),math.min(11,config().fontSize),"");Maps.zoneTitle:SetText("Карта зоны");Maps.zoneTitle:SetTextColor(.87,.88,.94,1);Maps.zoneTitle:Show()
+    local zoneName=(GetRealZoneText and GetRealZoneText()) or ""
+    if zoneName=="" then zoneName="Карта зоны" end
+    Maps.zoneTitle:SetWidth(math.max(40,width-60));Maps.zoneTitle:SetFont(DUI.Style.Font(),math.min(11,config().fontSize),"");Maps.zoneTitle:SetText(zoneName);Maps.zoneTitle:SetTextColor(.87,.88,.94,1);Maps.zoneTitle:Show()
     Maps.zoneSettings:Show();zone:Button(Maps.zoneSettings,"ui-options.tga");zone.panels[Maps.zoneSettings]:Hide()
     local close=_G.BattlefieldMinimapCloseButton
     place(zone,close,18,18,"TOPRIGHT",bar,"TOPRIGHT",-3,-2);zone:Button(close,"ui-close.tga")
@@ -316,9 +318,12 @@ local function resetMenu()
     menus:Reset()
 end
 function Maps.Menus()
-    if Maps.paintingMenu then return end
+    if Maps.paintingMenu or InCombatLockdown() then return end
+    local want=menuOwner()
+    if not want and not Maps.menuActive then return end
     Maps.paintingMenu=true
-    resetMenu();Maps.menuActive=menuOwner()
+    if Maps.menuActive then resetMenu() end
+    Maps.menuActive=want
     if Maps.menuActive then
         for level=1,UIDROPDOWNMENU_MAXLEVELS or 2 do
             local name="DropDownList"..level;local list=_G[name]
@@ -393,8 +398,11 @@ function Maps.Hook()
     end
     for _,name in ipairs({"ToggleDropDownMenu","UIDropDownMenu_AddButton","UIDropDownMenu_Refresh"}) do
         if type(_G[name])=="function" and not Maps.hooks[name] then Maps.hooks[name]=true;hooksecurefunc(name,function()
+            if InCombatLockdown() then return end
             if Maps.fullLayout and Maps.choices[UIDROPDOWNMENU_OPEN_MENU] then DUI.Call(Maps.World) end
-            DUI.Call(Maps.Menus)
+            if Maps.menuRunner then
+                Maps.menuRunner:SetScript("OnUpdate",function(self) self:SetScript("OnUpdate",nil);DUI.Call(Maps.Menus) end)
+            else DUI.Call(Maps.Menus) end
         end) end
     end
     if _G.OpacityFrame and not Maps.watched[OpacityFrame] then
@@ -417,7 +425,7 @@ end
 function Maps.Refresh() Maps.Hook();Maps.World();Maps.Zone();Maps.Menus();Maps.Opacity() end
 function Maps.Request() if Maps.runner then Maps.runner:SetScript("OnUpdate",function(self) self:SetScript("OnUpdate",nil);DUI.Call(Maps.Refresh) end) end end
 function Maps.Build()
-    Maps.runner=CreateFrame("Frame");Maps.Hook()
+    Maps.runner=CreateFrame("Frame");Maps.menuRunner=CreateFrame("Frame");Maps.Hook()
     DUI.On("ADDON_LOADED",function(_,name) if name=="Blizzard_BattlefieldMinimap" then DUI.Call(Maps.Refresh) end end)
 end
 DUI.RegisterModule("Maps",Maps)

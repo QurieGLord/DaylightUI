@@ -95,13 +95,15 @@ function Bars.Skin(button)
     local normal=button:GetNormalTexture();if normal then normal:SetAlpha(0) end
     local gray=disabled(button);if gray then gray:SetAlpha(0) end
     local equipped=_G[name.."Border"];if equipped then equipped:SetAlpha(0) end
+    for _,suffix in ipairs({"FlyoutBorder","FlyoutBorderShadow"}) do local fb=_G[name..suffix];if fb then fb:SetAlpha(0) end end
     local flash=_G[name.."Flash"]
     if flash then flash:SetTexture(DUI.media.."action-hover.tga");flash:SetVertexColor(1,.18,.15);flash:SetAlpha(.8);inset(flash,button,2) end
-    for _,suffix in ipairs({"Count","Name","HotKey"}) do
-        local text=_G[name..suffix]
-        if text then text:SetFont(DUI.Style.font,suffix=="HotKey" and 10 or 11,"") end
-    end
+    local countText=_G[name.."Count"]
+    if countText then countText:SetFont(DUI.Style.Font("number"),11,"OUTLINE") end
+    local nameText=_G[name.."Name"]
+    if nameText then nameText:SetFont(DUI.Style.font,10,"OUTLINE") end
     local hotkey=_G[name.."HotKey"]
+    if hotkey then hotkey:SetFont(DUI.Style.font,10,"") end
     if hotkey and art then
         if not art.key and not InCombatLockdown() then
             art.labelHost=CreateFrame("Frame",nil,button);art.labelHost:EnableMouse(false);art.labelHost:SetAllPoints(button)
@@ -111,9 +113,12 @@ function Bars.Skin(button)
         end
         if art.key then
             local text=hotkey:GetText() or ""
-            if text==(RANGE_INDICATOR or "●") then text="" end
-            art.key:SetFont(DUI.Style.Font(),11,"OUTLINE")
-            art.key:SetShadowColor(0,0,0,1);art.key:SetShadowOffset(1,-1);art.key:SetTextColor(1,1,.97,1)
+            local isDot=text==(RANGE_INDICATOR or "●")
+            if isDot then text="" end
+            local kr,kg,kb=hotkey:GetVertexColor()
+            if not kr or (kr>0.55 and kg>0.55 and kb>0.55) then kr,kg,kb=1,1,0.97 end
+            art.key:SetFont(DUI.Style.Font(),10,"OUTLINE")
+            art.key:SetShadowColor(0,0,0,1);art.key:SetShadowOffset(1,-1);art.key:SetTextColor(kr,kg,kb,1)
             art.key:SetWidth(math.max(12,button:GetWidth()-4));art.key:SetText(text)
             art.key:SetAlpha(cfg.showBindings and (filled or cfg.showEmpty or Bars.grid[button]) and 1 or 0)
             art.key:Show()
@@ -194,10 +199,11 @@ local function pager(button,root,up)
     end
     button.duiEnabled=cfg.enabled and cfg.showPaging
     if cfg.enabled then
+        local ps=math.min(18,math.max(13,math.floor((root:GetHeight()-6)/2)))
         button:SetAlpha(cfg.showPaging and Bars.saved[button].alpha or 0)
         button:EnableMouse(cfg.showPaging and Bars.saved[button].mouse)
-        button:SetSize(18,18);button:SetHitRectInsets(0,0,0,0)
-        button:ClearAllPoints();button:SetPoint(up and "TOPLEFT" or "BOTTOMLEFT",root,up and "TOPRIGHT" or "BOTTOMRIGHT",5,up and -2 or 2)
+        button:SetSize(ps,ps);button:SetHitRectInsets(0,0,0,0)
+        button:ClearAllPoints();button:SetPoint(up and "TOPLEFT" or "BOTTOMLEFT",root,up and "TOPRIGHT" or "BOTTOMRIGHT",5,up and -1 or 1)
         button:SetFrameLevel(math.max(8,button:GetParent():GetFrameLevel()+8))
         if cfg.showPaging then DUI.Style.Shell(button,1,4);button.duiPagerIcon:Show()
         else DUI.Style.HideRound(button);button.duiPagerIcon:Hide() end
@@ -213,7 +219,16 @@ function Bars.Progress(root)
             hideArt(_G[prefix..i],cfg.enabled)
         end
     end
-    for _,info in ipairs({{MainMenuExpBar,-7},{ReputationWatchBar,-13}}) do
+    for _,name in ipairs({"MainMenuXPBarTextureLeftCap","MainMenuXPBarTextureRightCap","MainMenuXPBarTextureMid",
+        "ReputationWatchStatusBarBackground","MainMenuBarMaxLevelBar"}) do
+        local o=_G[name]
+        if o then
+            hideArt(o,cfg.enabled)
+            if o.EnableMouse then o:EnableMouse(not cfg.enabled) end
+        end
+    end
+    local xpShown=MainMenuExpBar and MainMenuExpBar:IsShown()
+    for _,info in ipairs({{MainMenuExpBar,-7},{ReputationWatchBar,xpShown and -13 or -7}}) do
         local frame=info[1]
         if frame then
             save(frame)
@@ -282,7 +297,6 @@ function Bars.Refresh()
             for _,button in ipairs(slot.buttons) do
                 if cfg.enabled then
                     local state=Bars.saved[button]
-                    button:SetAttribute("statehidden",i>count and true or state.statehidden)
                     button:SetAlpha(i>count and 0 or state.alpha)
                     button:EnableMouse(i<=count and state.mouse)
                     if i>count then button:Hide() elseif button.action and HasAction(button.action) then button:Show() end
@@ -291,7 +305,7 @@ function Bars.Refresh()
                     Bars.Skin(button)
                 else
                     button.duiEnabled=false;DUI.Style.HideRound(button);if Bars.visuals[button] then showSurface(Bars.visuals[button],false,false);if Bars.visuals[button].key then Bars.visuals[button].key:Hide() end end;restore(button)
-                    button:SetAttribute("statehidden",Bars.saved[button].statehidden);button:EnableMouse(Bars.saved[button].mouse)
+                    button:EnableMouse(Bars.saved[button].mouse)
                     if button.action and HasAction(button.action) then button:Show() end
                     local name=button:GetName()
                     for _,suffix in ipairs({"Icon","Border","Flash","Count","Name","HotKey","Cooldown"}) do restore(_G[name..suffix]) end
@@ -318,9 +332,12 @@ function Bars.Refresh()
 end
 function Bars.Page()
     local main=Bars.groups[1]
-    if main and main.pageText then main.pageText:SetText(GetActionBarPage()) end
+    local page=(MainMenuBarArtFrame and MainMenuBarArtFrame.GetAttribute and MainMenuBarArtFrame:GetAttribute("actionpage")) or GetActionBarPage()
+    if main and main.pageText then main.pageText:SetText(page) end
 end
 DUI.On("ACTIONBAR_PAGE_CHANGED",Bars.Page)
+DUI.On("UPDATE_BONUS_ACTIONBAR",Bars.Page)
+DUI.On("UPDATE_OVERRIDE_ACTIONBAR",Bars.Page)
 local microSpecs={
     {"CharacterMicroButton","INV_Chest_Cloth_17"},{"SpellbookMicroButton","INV_Misc_Book_09"},
     {"TalentMicroButton","Ability_Marksmanship"},{"AchievementMicroButton","Achievement_General"},
@@ -361,7 +378,8 @@ function Bars.BuildAux()
 end
 function Bars.RefreshAux()
     local cfg=DUI.db.actionbars
-    local left=40
+    local mainRoot=Bars.groups[1] and Bars.groups[1].root
+    local left=mainRoot and math.floor(mainRoot:GetWidth()/2)+36 or 260
     for _,group in ipairs(Bars.aux) do
         local size=math.floor(cfg.size*.76+.5)
         local visible=0
@@ -391,6 +409,15 @@ function Bars.RefreshAux()
                 if button:IsShown() then column=column+1 end
                 Bars.Skin(button)
             else
+                if info.owned then
+                    for _,region in ipairs({button:GetRegions()}) do
+                        if region:GetObjectType()=="Texture" and region~=info.icon then hideArt(region,false) end
+                    end
+                    for _,child in ipairs({button:GetChildren()}) do
+                        local cname=child:GetName() or ""
+                        if cname:find("Tabard") or cname:find("Flash") or cname:find("Download") then hideArt(child,false) end
+                    end
+                end
                 if Bars.visuals[button] then showSurface(Bars.visuals[button],false,false) end
                 restore(button);restore(info.icon);restore(disabled(button))
                 for _,texture in pairs({button:GetNormalTexture(),button:GetPushedTexture(),button:GetHighlightTexture(),checked(button)}) do restore(texture) end
@@ -400,8 +427,12 @@ function Bars.RefreshAux()
             end
         end
     end
-    for _,name in ipairs({"MicroButtonPortrait","PVPMicroButtonTexture","MainMenuBarPerformanceBar","MainMenuBarDownload","GuildMicroButtonTabard","GuildMicroButtonTabardBackground","GuildMicroButtonTabardEmblem","GuildMicroButtonTabardBorder","StoreMicroButtonAlert"}) do
+    for _,name in ipairs({"MicroButtonPortrait","PVPMicroButtonTexture","MainMenuBarPerformanceBar","MainMenuBarDownload","GuildMicroButtonTabard","GuildMicroButtonTabardBackground","GuildMicroButtonTabardEmblem","GuildMicroButtonTabardBorder"}) do
         hideArt(_G[name],cfg.enabled)
+    end
+    if _G.ExtraActionButton1 then
+        capture(_G.ExtraActionButton1)
+        if cfg.enabled then Bars.Skin(_G.ExtraActionButton1) end
     end
 end
 function Bars.Build()
@@ -443,35 +474,24 @@ function Bars.Build()
         end
     end
     Bars.BuildAux()
-    if KeyRingButton then
-        KeyRingButton:HookScript("OnShow",Bars.RequestAux);KeyRingButton:HookScript("OnHide",Bars.RequestAux)
-    end
-    for _,name in ipairs({"UpdateMicroButtons","MoveMicroButtons","UpdateMicroButtonsParent","CharacterMicroButton_SetNormal","CharacterMicroButton_SetPushed","PVPMicroButton_SetNormal","PVPMicroButton_SetPushed","MainMenuMicroButton_SetNormal","MainMenuMicroButton_SetPushed"}) do
+    for _,name in ipairs({"UpdateMicroButtons","MoveMicroButtons","UpdateMicroButtonsParent","CharacterMicroButton_SetNormal","CharacterMicroButton_SetPushed","PVPMicroButton_SetNormal","PVPMicroButton_SetPushed","MainMenuMicroButton_SetNormal","MainMenuMicroButton_SetPushed","GuildMicroButton_UpdateTabard","MicroButtonPulse"}) do
         if type(_G[name])=="function" then
             hooksecurefunc(name,Bars.RequestAux)
         end
-    end
-    if type(PaperDollItemSlotButton_Update)=="function" then
-        hooksecurefunc("PaperDollItemSlotButton_Update",function(button) DUI.Call(Bars.Skin,button) end)
-    end
-    if BonusActionBarFrame then
-        BonusActionBarFrame:HookScript("OnShow",function() DUI.Call(Bars.Sync) end)
-        BonusActionBarFrame:HookScript("OnHide",function() DUI.Call(Bars.Sync) end)
     end
     if type(ReputationWatchBar_Update)=="function" then
         hooksecurefunc("ReputationWatchBar_Update",function()
             DUI.AfterCombat("bar-progress",function() if Bars.groups[1] then Bars.Progress(Bars.groups[1].root) end end)
         end)
     end
-    for _,name in ipairs({"PetActionBar_Update","StanceBar_Update","ShapeshiftBar_Update","PossessBar_Update"}) do
+    for _,name in ipairs({"PetActionBar_Update","StanceBar_Update","StanceBar_UpdateState","ShapeshiftBar_Update","PossessBar_Update"}) do
         if type(_G[name])=="function" then
             hooksecurefunc(name,function()
-                for button in pairs(Bars.buttons) do DUI.Call(Bars.Skin,button) end
                 DUI.AfterCombat("bar-discover",function() Bars.Refresh();DUI.Movers.Refresh() end)
             end)
         end
     end
-    hooksecurefunc("ActionButton_Update",function(button) DUI.Call(Bars.Skin,button);DUI.Call(Bars.Sync) end)
+    hooksecurefunc("ActionButton_Update",function(button) DUI.Call(Bars.Skin,button) end)
     hooksecurefunc("ActionButton_UpdateHotkeys",function(button) DUI.Call(Bars.Skin,button) end)
     hooksecurefunc("ActionButton_ShowGrid",function(button) Bars.grid[button]=true;DUI.Call(Bars.Skin,button);DUI.Call(Bars.Sync) end)
     hooksecurefunc("ActionButton_HideGrid",function(button) Bars.grid[button]=nil;DUI.Call(Bars.Skin,button);DUI.Call(Bars.Sync) end)

@@ -118,7 +118,8 @@ function Chat.Layout()
         info.panel:ClearAllPoints()
         info.panel:SetPoint("TOPLEFT",cf,"TOPLEFT",-36,32+headerExtra(cf))
         info.panel:SetPoint("BOTTOMRIGHT",cf,"BOTTOMRIGHT",10,typing and -42 or -10)
-        info.panel.duiBorderTint={.32,.31,.38,.13}
+        local ec=DUI.Style.EdgeColor()
+        info.panel.duiBorderTint={ec[1],ec[2],ec[3],.45}
         info.panel.duiBackground=DUI.Style.SurfaceColor(cfg.background,"chat");DUI.Style.Paint(info.panel)
         DUI.Style.FinishPanel(info.panel,{enabled=cfg.embellish,intensity=.45,headerHeight=28,glint=false})
         info.header:SetHeight(DUI.Style.Pixel(cf));info.rail:SetWidth(DUI.Style.Pixel(cf))
@@ -167,7 +168,10 @@ function Chat.Refresh()
                 cf:HookScript("OnSizeChanged",Chat.Request);cf:HookScript("OnShow",Chat.Request);cf:HookScript("OnHide",Chat.Request)
                 cf:EnableMouseWheel(true)
                 cf:SetScript("OnMouseWheel",function(self,delta)
-                    if not DUI.db or not DUI.db.chat.enabled then return end
+                    if not DUI.db or not DUI.db.chat.enabled then
+                        if type(FloatingChatFrame_OnMouseScroll)=="function" then FloatingChatFrame_OnMouseScroll(self,delta) end
+                        return
+                    end
                     if IsShiftKeyDown() then
                         if delta>0 then self:ScrollToTop() else self:ScrollToBottom() end
                     else
@@ -192,6 +196,8 @@ function Chat.Refresh()
             if edit then DUI.Style.LiftContent(edit) end
             font(edit,cfg.fontSize,cfg.enabled);decoration(edit,cfg.enabled)
             font(edit and edit.header or _G["ChatFrame"..i.."EditBoxHeader"],cfg.fontSize,cfg.enabled)
+            font(edit and edit.headerSuffix or _G["ChatFrame"..i.."EditBoxHeaderSuffix"],cfg.fontSize,cfg.enabled)
+            font(_G["ChatFrame"..i.."EditBoxLanguage"],cfg.fontSize,cfg.enabled)
             if edit then
                 if not info.input then
                     local panel=CreateFrame("Frame",nil,edit)
@@ -211,11 +217,15 @@ function Chat.Refresh()
             for _,suffix in ipairs({"UpButton","DownButton","BottomButton"}) do
                 control(_G["ChatFrame"..i.."ButtonFrame"..suffix],suffix=="UpButton" and "up" or "down")
             end
+            control(_G["ChatFrame"..i.."ButtonFrameMinimizeButton"],"down")
         end
     end
     control(ChatFrameMenuButton,"menu");control(FriendsMicroButton,"friends")
-    -- The count itself is enough in the narrow header rail.
-    if cfg.enabled and _G.FriendsMicroButtonCount and _G.FriendsMicroButton and Chat.controls[FriendsMicroButton] then Chat.controls[FriendsMicroButton].icon:Hide() end
+    if cfg.enabled and _G.FriendsMicroButtonCount and _G.FriendsMicroButton and Chat.controls[FriendsMicroButton] then
+        local online=tonumber(_G.FriendsMicroButtonCount:GetText() or "") or 0
+        if online>0 then Chat.controls[FriendsMicroButton].icon:Hide();_G.FriendsMicroButtonCount:SetAlpha(1)
+        else Chat.controls[FriendsMicroButton].icon:Show();_G.FriendsMicroButtonCount:SetAlpha(0) end
+    end
     font(_G.FriendsMicroButtonCount,math.min(12,cfg.fontSize),cfg.enabled)
     Chat.Layout()
 end

@@ -226,6 +226,7 @@ local function apply()
         Map.clock:Show()
         if TimeManagerClockButton:IsShown() then queues=queues+1 end
     end
+    if queues>0 then Map.queuebar:Show() else Map.queuebar:Hide() end
     Map.drawer:ClearAllPoints();Map.drawer:SetPoint("TOPRIGHT",queues>0 and Map.queuebar or Map.toolbar,"BOTTOMRIGHT",0,-4)
     Map.Discover();Map.LayoutAddons()
     local margin=cfg.margin or 16
@@ -297,6 +298,11 @@ function Map.Build()
         if Map.drawer:IsShown() then Map.drawer:Hide() else Map.drawer:Show();Map.Request() end
     end)
     Map.toggle.duiBorder=function() return DUI.db.minimap.border end
+    Minimap:EnableMouseWheel(true)
+    Minimap:SetScript("OnMouseWheel",function(self,delta)
+        if delta>0 then if _G.Minimap_ZoomIn then Minimap_ZoomIn() end
+        else if _G.Minimap_ZoomOut then Minimap_ZoomOut() end end
+    end)
     DUI.On("ADDON_LOADED",Map.Request)
 end
 DUI.RegisterModule("Minimap",Map)

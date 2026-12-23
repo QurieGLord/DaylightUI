@@ -62,7 +62,7 @@ function Plates.Update(p,instant)
     else p.cast:Hide();p.castIconBox:Hide() end
     local now=GetTime()
     local threatShown=p.threatGlow and p.threatGlow:IsShown()
-    if cfg.threat and ((nr>.5 and ng<.5) or threatShown) then p.combatUntil=now+1 end
+    if cfg.threat and threatShown then p.combatUntil=now+1 end
     local active=cfg.threat and p.combatUntil and now<p.combatUntil or false
     if p.threatSignature~=active then
         p.threatSignature=active;p.body.duiBorderTint=active and {.63,.47,.26} or nil
@@ -89,9 +89,13 @@ function Plates.Adopt(source,sample)
     local nameText=nameFrame:GetRegions()
     if not nameText or nameText:GetObjectType()~="FontString" then return end
     local barRegions={barFrame:GetRegions()}
-    local threatGlow,healthBorder,highlight,levelText,bossIcon,raidIcon,eliteIcon=
-        barRegions[1],barRegions[2],barRegions[3],barRegions[4],barRegions[5],barRegions[6],barRegions[7]
-    if levelText and levelText:GetObjectType()~="FontString" then
+    local function asType(o,kind) return o and o.GetObjectType and o:GetObjectType()==kind and o or nil end
+    local threatGlow=asType(barRegions[1],"Texture")
+    local levelText=asType(barRegions[4],"FontString")
+    local bossIcon=asType(barRegions[5],"Texture")
+    local raidIcon=asType(barRegions[6],"Texture")
+    local eliteIcon=asType(barRegions[7],"Texture")
+    if not levelText then
         for _,r in ipairs(barRegions) do if r:GetObjectType()=="FontString" then levelText=r;break end end
     end
     local castShield,castIconTex,castName
@@ -104,11 +108,13 @@ function Plates.Adopt(source,sample)
         elseif otype=="Texture" and r~=castTexture then
             local tex=tostring(r:GetTexture() or "")
             if tex:find("Shield") or tex:find("NoInterrupt") then castShield=r
-            elseif not tex:find("Border") and not tex:find("Flash") then castIconTex=r end
+            elseif not tex:find("Border") and not tex:find("Flash") and not tex:find("Spark") and not tex:find("Overlay") and not tex:find("WHITE8X8") then
+                castIconTex=r
+            end
         end
     end
-    if not castShield and castRegions[3] and castRegions[3]:GetObjectType()=="Texture" then castShield=castRegions[3] end
-    if not castIconTex and castRegions[4] and castRegions[4]:GetObjectType()=="Texture" then castIconTex=castRegions[4] end
+    if not castShield then castShield=asType(castRegions[3],"Texture") end
+    if not castIconTex then castIconTex=asType(castRegions[4],"Texture") end
     local p={source=source,owner=source,health=health,nativeCast=cast,nameText=nameText,
         threatGlow=threatGlow,levelText=levelText,bossIcon=bossIcon,raidIcon=raidIcon,eliteIcon=eliteIcon,
         castShield=castShield,castIconTex=castIconTex,castName=castName,originalAlpha={},sample=sample}
@@ -120,7 +126,8 @@ function Plates.Adopt(source,sample)
     hideNative(p)
     p.view=CreateFrame("Frame",nil,p.owner);p.view:EnableMouse(false);p.view:SetFrameLevel(p.owner:GetFrameLevel()+4)
     p.body=DUI.Style.ProgressPanel(p.view);p.body:SetPoint("TOPLEFT",p.view,"TOPLEFT")
-    p.name=DUI.Style.Text(p.body.over,12,"CENTER");p.name:SetPoint("TOP",p.body,"BOTTOM",0,-2);p.name:SetTextColor(.93,.92,.90,1)
+    p.name=DUI.Style.Text(p.body.over,12,"CENTER");p.name:SetPoint("TOP",p.body,"BOTTOM",0,-2)
+    if p.name.SetWordWrap then p.name:SetWordWrap(false) end
     p.cast=DUI.Style.ProgressPanel(p.view)
     p.castIconBox=CreateFrame("Frame",nil,p.view);p.castIconBox:EnableMouse(false)
     p.castIconBox:SetPoint("RIGHT",p.cast,"LEFT",-4,0);DUI.Style.Shell(p.castIconBox,1,3)
@@ -130,7 +137,7 @@ function Plates.Adopt(source,sample)
     p.marker=p.body.over:CreateTexture(nil,"OVERLAY");p.marker:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcons")
     p.marker:SetSize(16,16);p.marker:SetPoint("RIGHT",p.body,"LEFT",-4,0)
     p.elite=p.body.over:CreateTexture(nil,"OVERLAY");p.elite:SetTexture(DUI.media.."plate-dragon.tga")
-    p.elite:SetPoint("CENTER",p.body,"RIGHT",3,2)
+    p.elite:SetPoint("LEFT",p.body,"RIGHT",2,1)
     Plates.records[source]=p
     local function shown()
         p.pendingShow=true;p.combatUntil=nil;p.lastName=nil
@@ -143,9 +150,6 @@ function Plates.Adopt(source,sample)
     end
     source:HookScript("OnHide",hidden)
     p.health:HookScript("OnHide",hidden)
-    p.view:SetScript("OnUpdate",function()
-        if DUI.db.nameplates.enabled and not conflict() then hideNative(p) end
-    end)
     Plates.Layout(p);Plates.Update(p,true)
     return p
 end

@@ -203,8 +203,12 @@ function M.SkadaWindow(win)
     M.Paint(panel)
     font(g.button and g.button:GetFontString(),"skada",DUI.db.meters.fontSize)
     M.Control(g.optbutton,"skada","ui-options.tga")
+    if type(g.buttons)=="table" then
+        for _,btn in ipairs(g.buttons) do M.Control(btn,"skada","ui-options.tga") end
+    end
     for _,bar in pairs(g:GetBars() or {}) do
-        texture(bar.texture,"skada",DUI.media.."bar-center.tga");texture(bar.bgtexture,"skada",DUI.media.."action-well.tga")
+        texture(bar.fg or bar.texture,"skada",DUI.media.."bar-center.tga")
+        texture(bar.bg or bar.bgtexture,"skada",DUI.media.."action-well.tga")
         alpha(bar.spark,"skada",0)
         local size=textSize(bar);font(bar.label,"skada",size);font(bar.timerLabel,"skada",size,true)
     end

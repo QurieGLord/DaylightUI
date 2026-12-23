@@ -30,7 +30,7 @@ Style.themes = {
         shadow = 0.55,
         unitBg = {{0.145, 0.153, 0.172}, {0.195, 0.205, 0.228}},
         unitOuter = {0.092, 0.098, 0.112},
-        minOpacity = 0.93,
+        minOpacity = 0.55,
     },
     monokai = {
         isSlate = true,
@@ -47,7 +47,7 @@ Style.themes = {
         shadow = 0.56,
         unitBg = {{0.145, 0.122, 0.108}, {0.205, 0.175, 0.153}},
         unitOuter = {0.090, 0.075, 0.065},
-        minOpacity = 0.93,
+        minOpacity = 0.55,
     },
     midnight = {
         isSlate = true,
@@ -63,7 +63,7 @@ Style.themes = {
         shadow = 0.60,
         unitBg = {{0.078, 0.088, 0.125}, {0.122, 0.135, 0.185}},
         unitOuter = {0.048, 0.054, 0.080},
-        minOpacity = 0.90,
+        minOpacity = 0.50,
     },
     dark = {
         isSlate = false,
@@ -94,11 +94,11 @@ function Style.SurfaceColor(opacity, kind)
     local a = opacity or 0.92
     if th.isSlate then
         if kind == "chat" then
-            a = math.min(0.92, math.max(0.78, a + 0.26))
+            a = math.min(0.95, math.max(0.25, a + 0.14))
         elseif kind == "flat" then
-            a = math.min(0.95, math.max(0.72, a + 0.35))
+            a = math.min(0.96, math.max(0.35, a + 0.18))
         else
-            a = math.min(0.97, math.max(th.minOpacity, a + 0.14))
+            a = math.min(0.97, math.max(th.minOpacity, a + 0.08))
         end
     end
     return {rgb[1], rgb[2], rgb[3], a}
@@ -146,7 +146,7 @@ function Style.PaintPanel(panel,cfg)
         {c,0,w-2*c,h},{0,c,c,h-2*c},{w-c,c,c,h-2*c}}
     local th=Style.Theme()
     local bg=th.panelBg
-    local alpha=th.isSlate and math.min(0.97,math.max(th.minOpacity,cfg.opacity+0.15)) or cfg.opacity
+    local alpha=th.isSlate and math.min(0.97,math.max(0.20,cfg.opacity+0.08)) or cfg.opacity
     for i,p in ipairs(parts) do
         local fill=panel.fill[i]
         fill:ClearAllPoints();fill:SetPoint("TOPLEFT",panel,"TOPLEFT",p[1],-p[2]);fill:SetSize(math.max(.01,p[3]),math.max(.01,p[4]))
@@ -160,8 +160,10 @@ end
 function Style.PaintFinish(panel,cfg)
     local options=panel.duiFinishOptions;local fx=panel.duiFinish
     if not fx then
+        local host=panel.art and panel.art.host or (panel.duiRoundParts and panel.duiRoundParts[3] and panel.duiRoundParts[3].host)
+        if not host then return end
         fx={};panel.duiFinish=fx
-        for _,key in ipairs({"grain","header","footer","glintLeft","glintRight","badge","divider","glow","crest"}) do fx[key]=(panel.art and panel.art.host or panel.duiRoundParts[3].host):CreateTexture(nil,"BORDER");fx[key].duiOwned=true end
+        for _,key in ipairs({"grain","header","footer","glintLeft","glintRight","badge","divider","glow","crest"}) do fx[key]=host:CreateTexture(nil,"BORDER");fx[key].duiOwned=true end
         fx.grain:SetTexture(DUI.media.."window-grain.tga");fx.grain:SetHorizTile(true);fx.grain:SetVertTile(true)
         for _,key in ipairs({"header","footer","glintLeft","glintRight","divider"}) do fx[key]:SetTexture(Style.white) end
         fx.glow:SetTexture(DUI.media.."crest-glow.tga")
@@ -210,8 +212,10 @@ function Style.Refresh()
     local th = Style.Theme()
     Style.font = Style.Font()
     for _, entry in ipairs(Style.texts) do
-        entry.text:SetFont(Style.Font(entry.role), entry.size or general.fontSize, "")
-        entry.text:SetTextColor(th.text[1], th.text[2], th.text[3])
+        entry.text:SetFont(Style.Font(entry.role), entry.size or general.fontSize, entry.flags or "")
+        if not entry.preserveColor then
+            entry.text:SetTextColor(th.text[1], th.text[2], th.text[3])
+        end
         entry.text:SetShadowColor(0, 0, 0, th.shadow)
     end
     for _, frame in ipairs(Style.shells) do Style.Paint(frame) end
@@ -299,7 +303,8 @@ local function roundRect(frame, index, inset, radius, color)
         local t=parts[i]
         t:ClearAllPoints();t:SetPoint("TOPLEFT",frame,"TOPLEFT",inset+p[1],-inset-p[2])
         t:SetSize(math.max(p[3],0.01),math.max(p[4],0.01))
-        t:SetTexture(i<=4 and DUI.media.."ui-corner-"..n..".tga" or Style.white)
+        local file = i <= 4 and (DUI.media .. "ui-corner-" .. n .. ".tga") or Style.white
+        if t.duiFile ~= file then t:SetTexture(file); t.duiFile = file end
         t:SetTexCoord(p[5] or 0,p[6] or 1,p[7] or 0,p[8] or 1)
         t:SetVertexColor(unpack(color))
         t.duiVisible=p[3]>0 and p[4]>0
@@ -386,16 +391,21 @@ function Style.Shape(parent, bar)
     return shape
 end
 
+local curveSizes = {8,10,12,16,20,24,28,32,40,48,56,64,80,96,128,160,192}
+local drawA, drawB = {0, 0, 0}, {0, 0, 0}
+
 function Style.DrawShape(shape, width, height, cut, side, lo, hi, alpha)
     local pixel = Style.Pixel(shape)
     width, height = math.max(Style.Snap(width, shape), pixel), math.max(Style.Snap(height, shape), pixel)
     cut = side and math.min(Style.Snap(cut, shape), width) or 0
     shape:SetSize(width, height)
     if DUI.db.general.rounded then
-        local sizes = {8,10,12,16,20,24,28,32,40,48,56,64,80,96,128,160,192}
         local physical = height / pixel
-        local size = sizes[1]
-        for _, n in ipairs(sizes) do if math.abs(n-physical) < math.abs(size-physical) then size = n end end
+        local size = curveSizes[1]
+        for i = 2, #curveSizes do
+            local n = curveSizes[i]
+            if math.abs(n - physical) < math.abs(size - physical) then size = n end
+        end
         local left = math.max(pixel, Style.Snap(height * 0.18 + (side == "left" and cut or 0), shape))
         local right = math.max(pixel, Style.Snap(height * 0.18 + (side == "right" and cut or 0), shape))
         if left + right > width then
@@ -403,24 +413,22 @@ function Style.DrawShape(shape, width, height, cut, side, lo, hi, alpha)
             left, right = left * ratio, right * ratio
         end
         shape.cap:Hide()
-        local a, b = {blend(lo, hi, left/width)}, {blend(lo, hi, 1-right/width)}
-        local pieces = {
-            {shape.left, 0, left, lo, a, "left-" .. (side == "left" and "slant" or "round")},
-            {shape.center, left, width-left-right, a, b},
-            {shape.right, width-right, right, b, hi, "right-" .. (side == "right" and "slant" or "round")},
-        }
-        for _, piece in ipairs(pieces) do
-            local texture, x, span, low, high = unpack(piece)
-            texture:ClearAllPoints()
-            texture:SetPoint("TOPLEFT", shape, "TOPLEFT", x, 0)
-            texture:SetSize(math.max(span, 0.01), height)
-            if piece[6] then
-                local file=DUI.media .. "curves\\" .. piece[6] .. "-" .. shape.kind .. "-" .. size .. ".tga"
-                if texture.duiFile~=file then texture:SetTexture(file);texture.duiFile=file end
+        drawA[1], drawA[2], drawA[3] = blend(lo, hi, left / width)
+        drawB[1], drawB[2], drawB[3] = blend(lo, hi, 1 - right / width)
+        local function apply(tex, x, span, low, high, prefix)
+            tex:ClearAllPoints()
+            tex:SetPoint("TOPLEFT", shape, "TOPLEFT", x, 0)
+            tex:SetSize(math.max(span, 0.01), height)
+            if prefix then
+                local file = DUI.media .. "curves\\" .. prefix .. "-" .. shape.kind .. "-" .. size .. ".tga"
+                if tex.duiFile ~= file then tex:SetTexture(file); tex.duiFile = file end
             end
-            texture:SetGradientAlpha("HORIZONTAL", low[1],low[2],low[3],alpha, high[1],high[2],high[3],alpha)
-            if span > 0.01 then texture:Show() else texture:Hide() end
+            tex:SetGradientAlpha("HORIZONTAL", low[1], low[2], low[3], alpha, high[1], high[2], high[3], alpha)
+            if span > 0.01 then tex:Show() else tex:Hide() end
         end
+        apply(shape.left, 0, left, lo, drawA, "left-" .. (side == "left" and "slant" or "round"))
+        apply(shape.center, left, width - left - right, drawA, drawB)
+        apply(shape.right, width - right, right, drawB, hi, "right-" .. (side == "right" and "slant" or "round"))
         return
     end
     shape.left:Hide()
@@ -434,7 +442,8 @@ function Style.DrawShape(shape, width, height, cut, side, lo, hi, alpha)
     shape.cap:SetPoint("TOPLEFT", shape, "TOPLEFT", side == "left" and 0 or body, 0)
     if cut > 0 then
         local size = math.max(1, math.min(48, math.floor(cut / pixel + 0.5)))
-        shape.cap:SetTexture(DUI.media .. "caps\\" .. side .. "-" .. shape.kind .. "-" .. size .. ".tga")
+        local file = DUI.media .. "caps\\" .. side .. "-" .. shape.kind .. "-" .. size .. ".tga"
+        if shape.cap.duiFile ~= file then shape.cap:SetTexture(file); shape.cap.duiFile = file end
         shape.cap:Show()
     else shape.cap:Hide() end
     if body > 0 then shape.center:Show() else shape.center:Hide() end
@@ -527,6 +536,26 @@ function Style.AngledBar(parent)
             self.backgroundDirty=false
         end
         local fw = w * fraction
+        if self.ghosts then
+            -- Ghost layers sit between background and fill: only the part
+            -- that extends past the live value stays visible, and it keeps
+            -- the same slanted silhouette as the bar itself.
+            local base = (self.displayValue or self.value) - self.minimum
+            local range = math.max(1, self.maximum - self.minimum)
+            local total = base
+            for i, ghost in ipairs(self.ghosts) do
+                total = total + math.max(0, self.ghostAmounts[i] or 0)
+                local gf = math.max(0, math.min(1, total / range))
+                if gf > fraction + 0.002 then
+                    local gw = w * gf
+                    ghost:ClearAllPoints()
+                    ghost:SetPoint("TOPLEFT", self, "TOPLEFT", self.side == "left" and w - gw or 0, 0)
+                    local c = self.ghostColors[i]
+                    Style.DrawShape(ghost, gw, h, math.min(cut, gw), self.side, c, c, c[4])
+                    ghost:Show()
+                else ghost:Hide() end
+            end
+        end
         self.fill:ClearAllPoints()
         self.fill:SetPoint("TOPLEFT", self, "TOPLEFT", self.side == "left" and w - fw or 0, 0)
         if fraction <= 0 then self.fill:Hide(); return end
@@ -568,6 +597,29 @@ function Style.AngledBar(parent)
     end
     function bar:SetStatusBarColor(r, g, b)
         self:SetColors({r * 0.5, g * 0.5, b * 0.5}, {r, g, b})
+    end
+    -- Optional incoming-heal / absorb layers (amounts are added on top of
+    -- the displayed value, so they follow the smoothing animation).
+    function bar:EnableGhosts()
+        if self.ghosts then return end
+        local level = self:GetFrameLevel()
+        self.ghosts, self.ghostAmounts = {}, {0, 0}
+        self.ghostColors = {{0.42, 0.92, 0.55, 0.42}, {0.86, 0.92, 1.00, 0.36}}
+        for i = 1, 2 do
+            local ghost = Style.Shape(self, true)
+            ghost:SetFrameLevel(level + 3 - i)
+            ghost:Hide()
+            self.ghosts[i] = ghost
+        end
+        self.fill:SetFrameLevel(level + 3)
+    end
+    function bar:SetGhosts(heal, absorb)
+        if not self.ghosts then return end
+        heal, absorb = heal or 0, absorb or 0
+        if self.ghostAmounts[1] ~= heal or self.ghostAmounts[2] ~= absorb then
+            self.ghostAmounts[1], self.ghostAmounts[2] = heal, absorb
+            self:Draw()
+        end
     end
     return bar
 end
@@ -674,7 +726,9 @@ function Style.ProgressPanel(parent)
     panel.over=CreateFrame("Frame",nil,panel);panel.over:EnableMouse(false)
     panel.over:SetAllPoints(panel);panel.over:SetFrameLevel(panel:GetFrameLevel()+12)
     panel.label=Style.Text(panel.over,11)
+    if panel.label.SetWordWrap then panel.label:SetWordWrap(false) end
     panel.timer=Style.Text(panel.over,11,"RIGHT")
+    if panel.timer.SetWordWrap then panel.timer:SetWordWrap(false) end
     panel.label:SetPoint("LEFT",panel,"LEFT",5,0)
     panel.timer:SetPoint("RIGHT",panel,"RIGHT",-5,0)
     function panel:Layout(width,height,border,fontSize)
@@ -686,8 +740,8 @@ function Style.ProgressPanel(parent)
         self.bar.fill:SetFrameLevel(self:GetFrameLevel()+9)
         self.bar:Layout(width-2*(border+1),height-2*(border+1),"right")
         self.over:SetFrameLevel(self:GetFrameLevel()+12)
-        self.label:SetWidth(math.max(12,width-54));self.label:SetHeight(height)
-        self.timer:SetWidth(43);self.timer:SetHeight(height)
+        self.label:SetWidth(math.max(12,width-58));self.label:SetHeight(height)
+        self.timer:SetWidth(42);self.timer:SetHeight(height)
         Style.SetTextSize(self.label,fontSize);Style.SetTextSize(self.timer,fontSize,"number")
     end
     return panel

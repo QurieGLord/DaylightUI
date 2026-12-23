@@ -97,11 +97,12 @@ function Bars.Skin(button)
     local equipped=_G[name.."Border"];if equipped then equipped:SetAlpha(0) end
     local flash=_G[name.."Flash"]
     if flash then flash:SetTexture(DUI.media.."action-hover.tga");flash:SetVertexColor(1,.18,.15);flash:SetAlpha(.8);inset(flash,button,2) end
-    for _,suffix in ipairs({"Count","Name","HotKey"}) do
-        local text=_G[name..suffix]
-        if text then text:SetFont(DUI.Style.font,suffix=="HotKey" and 10 or 11,"") end
-    end
+    local countText=_G[name.."Count"]
+    if countText then countText:SetFont(DUI.Style.Font("number"),11,"OUTLINE") end
+    local nameText=_G[name.."Name"]
+    if nameText then nameText:SetFont(DUI.Style.font,10,"OUTLINE") end
     local hotkey=_G[name.."HotKey"]
+    if hotkey then hotkey:SetFont(DUI.Style.font,10,"") end
     if hotkey and art then
         if not art.key and not InCombatLockdown() then
             art.labelHost=CreateFrame("Frame",nil,button);art.labelHost:EnableMouse(false);art.labelHost:SetAllPoints(button)
@@ -112,8 +113,10 @@ function Bars.Skin(button)
         if art.key then
             local text=hotkey:GetText() or ""
             if text==(RANGE_INDICATOR or "●") then text="" end
-            art.key:SetFont(DUI.Style.Font(),11,"OUTLINE")
-            art.key:SetShadowColor(0,0,0,1);art.key:SetShadowOffset(1,-1);art.key:SetTextColor(1,1,.97,1)
+            local kr,kg,kb=hotkey:GetVertexColor()
+            if not kr or (kr>0.55 and kg>0.55 and kb>0.55) then kr,kg,kb=1,1,0.97 end
+            art.key:SetFont(DUI.Style.Font(),10,"OUTLINE")
+            art.key:SetShadowColor(0,0,0,1);art.key:SetShadowOffset(1,-1);art.key:SetTextColor(kr,kg,kb,1)
             art.key:SetWidth(math.max(12,button:GetWidth()-4));art.key:SetText(text)
             art.key:SetAlpha(cfg.showBindings and (filled or cfg.showEmpty or Bars.grid[button]) and 1 or 0)
             art.key:Show()
@@ -194,10 +197,11 @@ local function pager(button,root,up)
     end
     button.duiEnabled=cfg.enabled and cfg.showPaging
     if cfg.enabled then
+        local ps=math.min(18,math.max(13,math.floor((root:GetHeight()-6)/2)))
         button:SetAlpha(cfg.showPaging and Bars.saved[button].alpha or 0)
         button:EnableMouse(cfg.showPaging and Bars.saved[button].mouse)
-        button:SetSize(18,18);button:SetHitRectInsets(0,0,0,0)
-        button:ClearAllPoints();button:SetPoint(up and "TOPLEFT" or "BOTTOMLEFT",root,up and "TOPRIGHT" or "BOTTOMRIGHT",5,up and -2 or 2)
+        button:SetSize(ps,ps);button:SetHitRectInsets(0,0,0,0)
+        button:ClearAllPoints();button:SetPoint(up and "TOPLEFT" or "BOTTOMLEFT",root,up and "TOPRIGHT" or "BOTTOMRIGHT",5,up and -1 or 1)
         button:SetFrameLevel(math.max(8,button:GetParent():GetFrameLevel()+8))
         if cfg.showPaging then DUI.Style.Shell(button,1,4);button.duiPagerIcon:Show()
         else DUI.Style.HideRound(button);button.duiPagerIcon:Hide() end
@@ -282,7 +286,6 @@ function Bars.Refresh()
             for _,button in ipairs(slot.buttons) do
                 if cfg.enabled then
                     local state=Bars.saved[button]
-                    button:SetAttribute("statehidden",i>count and true or state.statehidden)
                     button:SetAlpha(i>count and 0 or state.alpha)
                     button:EnableMouse(i<=count and state.mouse)
                     if i>count then button:Hide() elseif button.action and HasAction(button.action) then button:Show() end
@@ -291,7 +294,7 @@ function Bars.Refresh()
                     Bars.Skin(button)
                 else
                     button.duiEnabled=false;DUI.Style.HideRound(button);if Bars.visuals[button] then showSurface(Bars.visuals[button],false,false);if Bars.visuals[button].key then Bars.visuals[button].key:Hide() end end;restore(button)
-                    button:SetAttribute("statehidden",Bars.saved[button].statehidden);button:EnableMouse(Bars.saved[button].mouse)
+                    button:EnableMouse(Bars.saved[button].mouse)
                     if button.action and HasAction(button.action) then button:Show() end
                     local name=button:GetName()
                     for _,suffix in ipairs({"Icon","Border","Flash","Count","Name","HotKey","Cooldown"}) do restore(_G[name..suffix]) end
@@ -359,7 +362,8 @@ function Bars.BuildAux()
 end
 function Bars.RefreshAux()
     local cfg=DUI.db.actionbars
-    local left=40
+    local mainRoot=Bars.groups[1] and Bars.groups[1].root
+    local left=mainRoot and math.floor(mainRoot:GetWidth()/2)+36 or 260
     for _,group in ipairs(Bars.aux) do
         local size=math.floor(cfg.size*.76+.5)
         local visible=0
