@@ -104,6 +104,7 @@ local function skinWindow(ui, cfg, data, scrollChildren, progressBar, headerH, c
 
     local hh = headerH or 46
     if f:GetFrameLevel() < 8 then f:SetFrameLevel(8) end
+    QUI.Style.BindSmoothShow(f)
     ui:Backdrop(f)
     local p = ui:Panel(f)
     if p then
@@ -202,9 +203,25 @@ local function skinWindow(ui, cfg, data, scrollChildren, progressBar, headerH, c
     local bgScroll = data.bgScroll or _G.PvBHubMoPBGScroll
     if bgScroll then
         ui:Scrollbar(bgScroll, 3)
+        if not bgScroll._pvbSmoothScroll and not bgScroll._quiSmoothWheel then
+            bgScroll._quiSmoothWheel = true
+            bgScroll:EnableMouseWheel(true)
+            bgScroll:SetScript("OnMouseWheel", function(self, delta)
+                local sb = self.ScrollBar or _G[(self:GetName() or "") .. "ScrollBar"]
+                if sb then QUI.Style.SmoothScroll(self, sb, -delta * 56) end
+            end)
+        end
     end
     for _, sf in ipairs(data.scrollFrames or {}) do
         ui:Scrollbar(sf, 3)
+        if not sf._pvbSmoothScroll and not sf._quiSmoothWheel then
+            sf._quiSmoothWheel = true
+            sf:EnableMouseWheel(true)
+            sf:SetScript("OnMouseWheel", function(self, delta)
+                local sb = self.ScrollBar or _G[(self:GetName() or "") .. "ScrollBar"]
+                if sb then QUI.Style.SmoothScroll(self, sb, -delta * 56) end
+            end)
+        end
     end
     for _, eb in ipairs(data.editBoxes or {}) do
         skinEditBox(ui, eb, cfg)

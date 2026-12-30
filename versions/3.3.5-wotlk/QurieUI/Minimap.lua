@@ -26,11 +26,43 @@ local function restore(frame)
         iconState.icon:SetTexCoord(unpack(iconState.coords))
     end
 end
+local function isMinimapChrome(tex)
+    if type(tex)~="string" then return false end
+    local low=tex:lower()
+    return low:find("trackingborder",1,true)
+        or low:find("minimap-border",1,true)
+        or low:find("minimap-background",1,true)
+        or low:find("zoombutton-highlight",1,true)
+        or low:find("minimap-ring",1,true)
+        or low:find("minimapmask",1,true)
+        or low:find("ui-minimap",1,true)
+end
+local function findButtonIcon(button)
+    local name=button.GetName and button:GetName()
+    local direct=button.icon or button.Icon or (name and _G[name.."Icon"])
+    if direct and direct.GetObjectType and direct:GetObjectType()=="Texture" then return direct end
+    local best,bestScore=nil,-1
+    for _,region in ipairs({button:GetRegions()}) do
+        if region and not region.quiOwned and not region.quiKeepOverlay and region.GetObjectType and region:GetObjectType()=="Texture" then
+            local tex=region.GetTexture and region:GetTexture()
+            local layer=region.GetDrawLayer and region:GetDrawLayer() or ""
+            local w,h=region:GetWidth() or 0,region:GetHeight() or 0
+            if tex and not isMinimapChrome(tex) and layer~="HIGHLIGHT" then
+                local score=1
+                if layer=="ARTWORK" then score=score+3 elseif layer=="BACKGROUND" then score=score+2 end
+                if w>0 and w<=36 and h>0 and h<=36 then score=score+2 end
+                if type(tex)=="string" and tex:lower():find("icons\\",1,true) then score=score+4 end
+                if score>bestScore then best,bestScore=region,score end
+            end
+        end
+    end
+    return best
+end
 local function managedPlace(button,parent,point,relative,x,y)
     Map.targets[button]={parent=parent,point=point,relative=relative,x=x,y=y}
     place(button,parent,point,relative,x,y,24,24)
     if not Map.iconState[button] then
-        local icon=button.icon or _G[button:GetName().."Icon"]
+        local icon=findButtonIcon(button)
         if icon then
             local points={};for i=1,icon:GetNumPoints() do points[i]={icon:GetPoint(i)} end
             Map.iconState[button]={icon=icon,width=icon:GetWidth(),height=icon:GetHeight(),points=points,coords={icon:GetTexCoord()}}
@@ -39,7 +71,7 @@ local function managedPlace(button,parent,point,relative,x,y)
     local state=Map.iconState[button]
     if state then
         for _,region in ipairs({button:GetRegions()}) do
-            if region~=state.icon and not region.quiOwned then
+            if region~=state.icon and not region.quiOwned and not region.quiKeepOverlay then
                 if Map.art[region]==nil then Map.art[region]={alpha=region:GetAlpha(),shown=region:IsShown()} end
                 region:SetAlpha(0)
             end
@@ -48,6 +80,20 @@ local function managedPlace(button,parent,point,relative,x,y)
         state.icon:ClearAllPoints();state.icon:SetPoint("TOPLEFT",button,"TOPLEFT",b,-b)
         state.icon:SetPoint("BOTTOMRIGHT",button,"BOTTOMRIGHT",-b,b)
         state.icon:SetTexCoord(0.08,0.92,0.08,0.92)
+    else
+        for _,region in ipairs({button:GetRegions()}) do
+            if region and not region.quiOwned and not region.quiKeepOverlay and region.GetTexture and isMinimapChrome(region:GetTexture()) then
+                if Map.art[region]==nil then Map.art[region]={alpha=region:GetAlpha(),shown=region:IsShown()} end
+                region:SetAlpha(0)
+            end
+        end
+    end
+    if button.SetHighlightTexture then
+        local hl=button:GetHighlightTexture()
+        if hl and not hl.quiOwned and isMinimapChrome(hl:GetTexture()) then
+            if Map.art[hl]==nil then Map.art[hl]={alpha=hl:GetAlpha(),shown=hl:IsShown()} end
+            hl:SetAlpha(0)
+        end
     end
     button:SetFrameLevel(math.max(button:GetFrameLevel(),parent:GetFrameLevel()+4))
     button.quiEnabled=true;QUI.Style.Shell(button,function() return QUI.db.minimap.border end,5)
@@ -303,6 +349,7 @@ function Map.Build()
     table.insert(UISpecialFrames,Map.drawer:GetName())
     Map.drawer:SetClampedToScreen(true);Map.drawer:EnableMouse(true)
     QUI.Style.Shell(Map.drawer,function() return QUI.db.minimap.border end,7)
+    QUI.Style.BindSmoothShow(Map.drawer)
     Map.drawerTitle=QUI.Style.Text(Map.drawer,12);Map.drawerTitle:SetPoint("TOPLEFT",Map.drawer,"TOPLEFT",10,-10)
     Map.drawer:Hide()
     Map.toggle=QUI.Style.Button(Map.toolbar,"...",24,function()
