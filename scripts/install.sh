@@ -7,10 +7,10 @@ CLIENT="${2:-}"
 MODE="${3:-copy}"
 
 case "$VER" in
-  3.3.5|3.3.5a|wotlk) SRC="$ROOT/versions/3.3.5-wotlk/DaylightUI" ;;
-  5.4.8|mop)          SRC="$ROOT/versions/5.4.8-mop/DaylightUI" ;;
-  7.3.5|legion)       SRC="$ROOT/versions/7.3.5-legion/DaylightUI" ;;
-  12.0|midnight)      SRC="$ROOT/versions/12.0-midnight/DaylightUI" ;;
+  3.3.5|3.3.5a|wotlk) SRC="$ROOT/versions/3.3.5-wotlk/QurieUI" ;;
+  5.4.8|mop)          SRC="$ROOT/versions/5.4.8-mop/QurieUI" ;;
+  7.3.5|legion)       SRC="$ROOT/versions/7.3.5-legion/QurieUI" ;;
+  12.0|midnight)      SRC="$ROOT/versions/12.0-midnight/QurieUI" ;;
   *)
     echo "Usage: $0 <3.3.5|5.4.8|7.3.5|midnight> <WoW_Client_Dir> [--symlink]"
     exit 1
@@ -26,7 +26,7 @@ if [ ! -d "$SRC" ]; then
   exit 1
 fi
 
-DEST="$CLIENT/Interface/AddOns/DaylightUI"
+DEST="$CLIENT/Interface/AddOns/QurieUI"
 mkdir -p "$CLIENT/Interface/AddOns"
 rm -rf "$DEST"
 

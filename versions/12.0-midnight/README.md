@@ -1,6 +1,6 @@
 # Midnight 12.0+ (`Interface: 120000`) — План адаптации
 
-Заготовка под будущий порт DaylightUI на актуальный клиент Midnight (`SavedVariables: DaylightUI12DB`).
+Заготовка под будущий порт QurieUI на актуальный клиент Midnight (`SavedVariables: QurieUI12DB`).
 
 ## Ключевые отличия современного API (Dragonflight / TWW / Midnight)
 - **Backdrop**: обязательный `BackdropTemplate` (`Mixin(frame, BackdropTemplateMixin)`) для фреймов с `SetBackdrop`.

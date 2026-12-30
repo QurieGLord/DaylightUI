@@ -1,0 +1,1 @@
+-- QUI.Arena (integrated Gladius) is embedded in PVP.lua so /reload loads it without restarting WoW.

@@ -1,0 +1,37 @@
+## Interface: 30300
+## Title: QurieUI |cff9380c5WotLK|r
+## Notes: QurieUI (QUI) custom interface for the original 3.3.5a client. Development alpha.
+## Notes-ruRU: Авторский интерфейс QurieUI (QUI) для клиента 3.3.5a. Ранняя версия.
+## Author: Qurie
+## Version: 0.15.2-alpha
+## OptionalDeps: !!!_VirtualPlates, TidyPlates, Kui_Nameplates, Bagnon, Talented, Details, Skada, Recount, Gladius, PvBHub, PvBProgress, PvBResults, PvBForge, PvBPass
+## SavedVariables: QurieUI335DB
+
+Core.lua
+Database.lua
+Style.lua
+NativeSkin.lua
+Movers.lua
+Options.lua
+UnitFrames.lua
+Chat.lua
+Tooltip.lua
+Buffs.lua
+Minimap.lua
+ActionBars.lua
+CastBars.lua
+Nameplates.lua
+InventorySort.lua
+Inventory.lua
+Talents.lua
+Meters.lua
+PVP.lua
+ArenaFrames.lua
+Character.lua
+SpellBook.lua
+Quests.lua
+Maps.lua
+Commerce.lua
+NPC.lua
+Social.lua
+PvB.lua

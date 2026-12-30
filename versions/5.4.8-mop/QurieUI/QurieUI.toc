@@ -1,0 +1,37 @@
+## Interface: 50400
+## Title: QurieUI |cff00cc99MoP|r
+## Notes: QurieUI (QUI) custom interface for Mists of Pandaria 5.4.8.
+## Notes-ruRU: Авторский интерфейс QurieUI (QUI) для клиента Mists of Pandaria 5.4.8.
+## Author: Qurie
+## Version: 0.16.1-mop
+## OptionalDeps: Bagnon, Details, Skada, Recount, Gladius, Auctionator, Clique, MinimapButtonFrame, PvBHub, PvBProgress, PvBResults, PvBForge, PvBPass
+## SavedVariables: QurieUI548DB
+
+Core.lua
+Database.lua
+Style.lua
+NativeSkin.lua
+Movers.lua
+Options.lua
+UnitFrames.lua
+Chat.lua
+Tooltip.lua
+Buffs.lua
+Minimap.lua
+ActionBars.lua
+CastBars.lua
+Nameplates.lua
+InventorySort.lua
+Inventory.lua
+Talents.lua
+Meters.lua
+PVP.lua
+ArenaFrames.lua
+Character.lua
+SpellBook.lua
+Quests.lua
+Maps.lua
+Commerce.lua
+NPC.lua
+Social.lua
+PvB.lua

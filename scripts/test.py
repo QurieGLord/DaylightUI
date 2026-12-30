@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unified LuaJIT 5.1 syntax and smoke test for all DaylightUI expansion ports."""
+"""Unified LuaJIT 5.1 syntax and smoke test for all QurieUI expansion ports."""
 import ctypes
 import ctypes.util
 import os
@@ -25,7 +25,7 @@ def load_luajit():
 
 
 def check_version(lua, ver_name: str, addon_dir: Path):
-    toc = addon_dir / "DaylightUI.toc"
+    toc = addon_dir / "QurieUI.toc"
     files = [l.strip() for l in toc.read_text().splitlines() if l.strip() and not l.strip().startswith("#")]
     assert (addon_dir / "Media" / "bar-plain.tga").is_file(), f"{ver_name}: Media symlink/files missing!"
 
@@ -57,7 +57,7 @@ local function makeObj(kind, name, parent, isRegion)
             elseif k == "GetNumChildren" then return function() return #self._children end
             elseif k == "GetRegions" then return function() return unpack(self._regions) end
             elseif k == "CreateTexture" then return function(_, n) local t = makeObj("Texture", n, self, true); table.insert(self._regions, t); return t end
-            elseif k == "CreateFontString" then return function(_, n) local t = makeObj("FontString", n, self, true); table.insert(self._regions, t); return t end
+            elseif k == "CreateFontString" then return function(_, n) local t = makeObj("FontString", n, self, true); t._fontSet = false; table.insert(self._regions, t); return t end
             elseif k == "SetScript" or k == "HookScript" then return function(_, ev, fn) self._scripts[ev] = fn end
             elseif k == "GetScript" then return function(_, ev) return self._scripts[ev] end
             elseif k == "RegisterEvent" then return function(_, ev) self._events[ev] = true end
@@ -82,6 +82,7 @@ local function makeObj(kind, name, parent, isRegion)
             elseif k == "SetPoint" then return function(_, ...) table.insert(self._points, {{...}}) end
             elseif k == "ClearAllPoints" then return function() self._points = {{}} end
             elseif k == "GetFont" then return function() return "Fonts\\\\FRIZQT__.TTF", 12, "" end
+            elseif k == "SetFont" then return function(_, f, s) if f and s then self._fontSet = true end end
             elseif k == "GetTextColor" or k == "GetVertexColor" or k == "GetShadowColor" or k == "GetBackdropColor" or k == "GetBackdropBorderColor" or k == "GetStatusBarColor" then return function() return 1,1,1,1 end
             elseif k == "GetShadowOffset" then return function() return 1,-1 end
             elseif k == "GetTexCoord" or k == "GetHitRectInsets" then return function() return 0,1,0,1 end
@@ -92,7 +93,7 @@ local function makeObj(kind, name, parent, isRegion)
             elseif k == "GetVerticalScroll" then return function() return 0 end
             elseif k == "GetStringWidth" then return function() return 60 end
             elseif k == "GetText" then return function() return self._text end
-            elseif k == "SetText" then return function(_, s) self._text = tostring(s or "") end
+            elseif k == "SetText" then return function(_, s) if self._kind == "FontString" and self._fontSet == false then error((self._name or "<unnamed>") .. ":SetText(): Font not set") end; self._text = tostring(s or "") end
             elseif k == "GetTexture" then return function() return "" end
             elseif k == "GetUnit" then return function() return "Quriee", "player" end
             elseif k == "GetID" then return function() return 1 end
@@ -185,23 +186,95 @@ end
 
 local ns = {{}}
 for _, f in ipairs({{{lua_files}}}) do
-    assert(loadfile("{addon_dir}/" .. f))("DaylightUI", ns)
+    assert(loadfile("{addon_dir}/" .. f))("QurieUI", ns)
 end
 ns.Login()
-for _, th in ipairs({{"slate", "monokai", "midnight", "dark"}}) do
-    ns.db.general.theme = th
-    assert(ns.Style.Theme() == ns.Style.themes[th], "Theme missing: " .. th)
-    ns.Refresh()
+for _, ws in ipairs({{"solid", "glass", "soft"}}) do
+    ns.db.general.windowStyle = ws
+    for _, th in ipairs({{"slate", "monokai", "midnight", "dark"}}) do
+        ns.db.general.theme = th
+        assert(ns.Style.Theme() == ns.Style.themes[th], "Theme missing: " .. th)
+        ns.Refresh()
+    end
 end
+ns.db.general.windowStyle = "solid"
 ns.Options.Toggle()
+assert(ns.Options.windowStyle:GetNumChildren() == 0, "QUI buttons must not spawn child frames that can block clicks")
 for _, key in ipairs({{"general","unitframes","castbars","nameplates","chat","tooltip","buffs","minimap","maps","actionbars","inventory","character","quests","commerce","npc","talents","pvp","meters","layout","player","target","focus","raid","common"}}) do
     ns.Options.ShowSection(key)
 end
 ns.UnitFrames.SetPreview(true)
 for _, f in ipairs(ns.UnitFrames.frames) do ns.UnitFrames.Update(f) end
 ns.UnitFrames.SetPreview(false)
+if ns.Arena then
+    assert(ns.Arena.built == true, "QUI.Arena did not build")
+    assert(ns.Movers.entries.arena ~= nil, "arena mover missing")
+    SlashCmdList.QURIEUI("arena")
+    assert(ns.Options.section == "pvp" and ns.Options.frame:IsShown(), "/qui arena did not open pvp options")
+    ns.Arena.SetTest(true)
+    assert(ns.Arena.anchor:IsShown() and ns.Arena.frames[1]:IsShown(), "QUI.Arena test did not show")
+    ns.Arena.UpdateAll()
+    ns.Movers.SetUnlocked(true)
+    assert(ns.Movers.entries.arena.handle:IsShown(), "arena mover handle did not show")
+    ns.Movers.SetUnlocked(false)
+    ns.Arena.SetTest(false)
+end
 ns.Movers.SetUnlocked(true)
 ns.Movers.SetUnlocked(false)
+-- Hover-fade smoke test: toggle on, run OnUpdate ticks, verify frame hides then restores when disabled
+local prevUnitExists = _G.UnitExists
+_G.UnitExists = function(u) return u == "player" end
+ns.db.actionbars.fadeOnHover = true
+ns.db.chat.fadeOnHover = true
+ns.db.meters.fadeOnHover = true
+ns.db.general.fadeUnitFrames = true
+ns.db.general.fadeUnitFramesTarget = true
+ns.db.minimap.fadeOnHover = true
+ns.db.buffs.fadeOnHover = true
+ns.db.quests.fadeTracker = true
+ns.Refresh()
+assert(ns.Style.hoverFadeFrame:IsShown(), "hoverFadeFrame did not activate when fadeOnHover enabled")
+local upd = ns.Style.hoverFadeFrame:GetScript("OnUpdate")
+assert(upd, "hoverFadeFrame missing OnUpdate")
+for _ = 1, 20 do upd(ns.Style.hoverFadeFrame, 0.05) end
+assert(ns.UnitFrames.roots.player:GetAlpha() < 0.05, "unit_player did not fade out when fadeUnitFrames=true")
+assert(_G.ChatFrame1:GetAlpha() < 0.05, "ChatFrame1 did not fade out when chat.fadeOnHover=true")
+-- Test "show on target" symmetric reveal for unit frames
+_G.UnitExists = function(u) return u == "player" or u == "target" end
+ns.Style.RefreshHoverFade()
+for _ = 1, 20 do upd(ns.Style.hoverFadeFrame, 0.05) end
+assert(ns.UnitFrames.roots.player:GetAlpha() > 0.95, "unit_player did not reveal on target when fadeUnitFramesTarget=true")
+assert(ns.UnitFrames.roots.target:GetAlpha() > 0.95, "unit_target did not reveal on target symmetrically")
+_G.UnitExists = function(u) return u == "player" end
+ns.Style.RefreshHoverFade()
+for _ = 1, 25 do upd(ns.Style.hoverFadeFrame, 0.05) end
+assert(ns.UnitFrames.roots.player:GetAlpha() < 0.05, "unit_player did not fade out after clearing target")
+-- Test "show in combat" option
+ns.db.general.fadeUnitFramesCombat = true
+_G.UnitAffectingCombat = function() return true end
+ns.Style.RefreshHoverFade()
+for _ = 1, 20 do upd(ns.Style.hoverFadeFrame, 0.05) end
+assert(ns.UnitFrames.roots.player:GetAlpha() > 0.95, "unit_player did not reveal in combat when fadeUnitFramesCombat=true")
+_G.UnitAffectingCombat = function() return false end
+ns.db.general.fadeUnitFramesCombat = false
+ns.Style.RefreshHoverFade()
+for _ = 1, 25 do upd(ns.Style.hoverFadeFrame, 0.05) end
+assert(ns.UnitFrames.roots.player:GetAlpha() < 0.05, "unit_player did not fade back out after leaving combat")
+_G.UnitExists = prevUnitExists
+ns.Movers.SetUnlocked(true)
+for _ = 1, 20 do upd(ns.Style.hoverFadeFrame, 0.05) end
+assert(ns.UnitFrames.roots.player:GetAlpha() > 0.95, "unit_player did not reveal while Movers unlocked")
+ns.Movers.SetUnlocked(false)
+ns.db.actionbars.fadeOnHover = false
+ns.db.chat.fadeOnHover = false
+ns.db.meters.fadeOnHover = false
+ns.db.general.fadeUnitFrames = false
+ns.db.minimap.fadeOnHover = false
+ns.db.buffs.fadeOnHover = false
+ns.db.quests.fadeTracker = false
+ns.Refresh()
+assert(ns.UnitFrames.roots.player:GetAlpha() == 1, "unit_player did not restore to alpha 1 when disabled")
+assert(not ns.Style.hoverFadeFrame:IsShown(), "hoverFadeFrame stayed active with all fadeOnHover disabled")
 ns.Tooltip.Paint(GameTooltip, true)
 assert(#ns.errorLog == 0, table.concat(ns.errorLog, "\\n"))
 print("OK: {ver_name} ({len(files)} files, 4 themes incl. monokai, 0 errors)")
@@ -221,7 +294,7 @@ print("OK: {ver_name} ({len(files)} files, 4 themes incl. monokai, 0 errors)")
 def main():
     lua = load_luajit()
     for ver_dir in sorted((ROOT / "versions").iterdir()):
-        addon_dir = ver_dir / "DaylightUI"
+        addon_dir = ver_dir / "QurieUI"
         if addon_dir.is_dir():
             check_version(lua, ver_dir.name, addon_dir)
 
