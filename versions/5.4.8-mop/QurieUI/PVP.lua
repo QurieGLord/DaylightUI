@@ -1100,6 +1100,14 @@ local function createEnemyFrame(index)
     end
     btn.targetEdges = tEdges
 
+    -- Raid target icon (Skull / Moon / etc.) docked crisply on top-center of arena frame
+    local rMark = hiHost:CreateTexture(nil, "OVERLAY")
+    rMark:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcons")
+    rMark:SetSize(18, 18)
+    rMark:SetPoint("CENTER", btn, "TOP", 0, 2)
+    rMark:Hide()
+    btn.raidMark = rMark
+
     -- PvP Trinket box on the right
     local tBox = makeBorderBox(btn, true)
     local tIcon = tBox:CreateTexture(nil, "ARTWORK")
@@ -1485,6 +1493,15 @@ local function updateUnitFrame(btn)
         end
 
         updateHighlight(btn, sample.target, sample.focus)
+        if btn.raidMark then
+            local sampleMark = (i == 1 and 8) or (i == 2 and 5) or nil
+            if sampleMark and SetRaidTargetIconTexture then
+                SetRaidTargetIconTexture(btn.raidMark, sampleMark)
+                btn.raidMark:Show()
+            else
+                btn.raidMark:Hide()
+            end
+        end
         local now = GetTime()
         updateTrinketVisual(btn, sample.trinketCd > 0 and (now + sample.trinketCd) or 0, 120)
 
@@ -1576,6 +1593,15 @@ local function updateUnitFrame(btn)
         end
 
         updateHighlight(btn, UnitIsUnit("target", unit), UnitIsUnit("focus", unit))
+        if btn.raidMark then
+            local rIdx = GetRaidTargetIndex and GetRaidTargetIndex(unit)
+            if rIdx and rIdx >= 1 and rIdx <= 8 and SetRaidTargetIconTexture then
+                SetRaidTargetIconTexture(btn.raidMark, rIdx)
+                btn.raidMark:Show()
+            else
+                btn.raidMark:Hide()
+            end
+        end
 
         local guid = UnitGUID(unit)
         btn.guid = guid
@@ -1642,6 +1668,7 @@ local function updateUnitFrame(btn)
         setClassIcon(btn.classBox.icon, nil, specIcon)
         btn.classBox.ccShade:Hide(); btn.classBox.ccTime:Hide()
         updateHighlight(btn, false, false)
+        if btn.raidMark then btn.raidMark:Hide() end
         btn.cast:Hide()
         updateDrVisuals(btn, nil)
         updateTrinketVisual(btn, 0, 120)
@@ -1828,6 +1855,7 @@ function A.Build()
     ev:RegisterEvent("UNIT_AURA")
     ev:RegisterEvent("PLAYER_TARGET_CHANGED")
     ev:RegisterEvent("PLAYER_FOCUS_CHANGED")
+    ev:RegisterEvent("RAID_TARGET_UPDATE")
     ev:RegisterEvent("COMBAT_LOG_EVENT_UNFILTERED")
     ev:SetScript("OnEvent", function(_, event, ...)
         if event == "ADDON_LOADED" then

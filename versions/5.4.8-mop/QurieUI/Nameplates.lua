@@ -1,7 +1,72 @@
 local _,QUI=...
-local Plates={records={},preview=false}
+local Plates={records={},preview=false,marks={}}
 QUI.Nameplates=Plates
 local function conflict() return _G.TidyPlates or _G.KuiNameplates or _G.Plater end
+local function shortName(n)
+    if not n or n=="" then return "" end
+    local s=n:gsub("|c%x%x%x%x%x%x%x%x",""):gsub("|r",""):gsub("^%s+",""):gsub("%s+$","")
+    return s:match("^([^%-]+)") or s
+end
+local function recordUnitMark(unit,out)
+    if not UnitExists(unit) then return end
+    local idx=GetRaidTargetIndex(unit)
+    if idx and idx>=1 and idx<=8 then
+        local nm=UnitName(unit)
+        if nm and nm~="" then
+            out[nm]=idx
+            out[shortName(nm)]=idx
+        end
+    end
+end
+function Plates.RefreshMarks()
+    local out={}
+    recordUnitMark("target",out)
+    recordUnitMark("focus",out)
+    recordUnitMark("mouseover",out)
+    for i=1,5 do
+        recordUnitMark("arena"..i,out)
+        recordUnitMark("arena"..i.."pet",out)
+    end
+    local numRaid=GetNumGroupMembers and IsInRaid and IsInRaid() and GetNumGroupMembers() or (GetNumRaidMembers and GetNumRaidMembers() or 0)
+    if numRaid and numRaid>0 then
+        for i=1,math.min(40,numRaid) do
+            local u="raid"..i
+            recordUnitMark(u,out)
+            recordUnitMark(u.."target",out)
+        end
+    else
+        local numParty=GetNumSubgroupMembers and GetNumSubgroupMembers() or (GetNumPartyMembers and GetNumPartyMembers() or 0)
+        for i=1,math.min(4,numParty) do
+            local u="party"..i
+            recordUnitMark(u,out)
+            recordUnitMark(u.."target",out)
+        end
+    end
+    Plates.marks=out
+end
+local function scanTextureRoles(p)
+    local containers={p.barFrame,p.nameFrame,p.source}
+    for _,frame in ipairs(containers) do
+        if frame and frame.GetRegions then
+            for _,r in ipairs({frame:GetRegions()}) do
+                if r and r.GetObjectType and r:GetObjectType()=="Texture" then
+                    local tex=tostring(r:GetTexture() or ""):lower()
+                    if tex~="" then
+                        if tex:find("raidtargetingicons",1,true) then
+                            p.raidIcon=r;p.raidIconConfirmed=true
+                        elseif tex:find("targetingframe%-skull") or tex:find("ui%-targetingframe%-skull") then
+                            p.bossIcon=r
+                        elseif tex:find("elite") or tex:find("rare") or tex:find("dragon") then
+                            p.eliteIcon=r
+                        elseif tex:find("targetingframe%-flash") then
+                            p.threatGlow=r
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
 local function restore(p)
     for object,alpha in pairs(p.originalAlpha) do object:SetAlpha(alpha) end
     if p.highlightTex and p.origHighlightTex then p.highlightTex:SetTexture(p.origHighlightTex) end
@@ -44,8 +109,19 @@ function Plates.Update(p,instant)
     local bossShown=p.bossIcon and p.bossIcon:IsShown()
     local levelStr=p.levelText and p.levelText:GetText() or ""
     p.body.label:SetText(cfg.level and (bossShown and "??" or levelStr) or "")
-    if cfg.markers and p.raidIcon and p.raidIcon:IsShown() then
-        p.marker:SetTexCoord(p.raidIcon:GetTexCoord());p.marker:Show()
+    if cfg.markers then
+        if not p.raidIconConfirmed then scanTextureRoles(p) end
+        local nativeMark=p.raidIcon and p.raidIcon:IsShown() and tostring(p.raidIcon:GetTexture() or ""):lower():find("raidtargetingicons",1,true)
+        if nativeMark then
+            p.marker:SetTexCoord(p.raidIcon:GetTexCoord());p.marker:Show()
+        else
+            local idx=Plates.marks[name] or Plates.marks[shortName(name)]
+            if idx and idx>=1 and idx<=8 and SetRaidTargetIconTexture then
+                SetRaidTargetIconTexture(p.marker,idx);p.marker:Show()
+            else
+                p.marker:Hide()
+            end
+        end
     else p.marker:Hide() end
     if cfg.elite and p.eliteIcon and p.eliteIcon:IsShown() then p.elite:Show() else p.elite:Hide() end
     if cfg.casts and p.nativeCast and p.nativeCast:IsShown() then
@@ -127,10 +203,11 @@ function Plates.Adopt(source,sample)
     end
     if not castShield then castShield=asType(castRegions[3],"Texture") end
     if not castIconTex then castIconTex=asType(castRegions[4],"Texture") end
-    local p={source=source,owner=source,health=health,nativeCast=cast,nameText=nameText,
+    local p={source=source,owner=source,barFrame=barFrame,nameFrame=nameFrame,health=health,nativeCast=cast,nameText=nameText,
         threatGlow=threatGlow,highlightTex=highlightTex,origHighlightTex=highlightTex and highlightTex:GetTexture() or nil,
         levelText=levelText,bossIcon=bossIcon,raidIcon=raidIcon,eliteIcon=eliteIcon,
         castShield=castShield,castIconTex=castIconTex,castName=castName,originalAlpha={},sample=sample}
+    scanTextureRoles(p)
     for _,object in ipairs(barRegions) do p.originalAlpha[object]=object:GetAlpha() end
     for _,object in ipairs(castRegions) do p.originalAlpha[object]=object:GetAlpha() end
     for _,object in ipairs({nameFrame:GetRegions()}) do p.originalAlpha[object]=object:GetAlpha() end
@@ -148,7 +225,7 @@ function Plates.Adopt(source,sample)
     p.castIcon:SetPoint("TOPLEFT",p.castIconBox,"TOPLEFT",1,-1);p.castIcon:SetPoint("BOTTOMRIGHT",p.castIconBox,"BOTTOMRIGHT",-1,1)
     p.castIcon:SetTexCoord(.07,.93,.07,.93)
     p.marker=p.body.over:CreateTexture(nil,"OVERLAY");p.marker:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcons")
-    p.marker:SetSize(16,16);p.marker:SetPoint("RIGHT",p.body,"LEFT",-4,0)
+    p.marker:SetSize(20,20);p.marker:SetPoint("BOTTOM",p.body,"TOP",0,4)
     p.elite=p.body.over:CreateTexture(nil,"OVERLAY");p.elite:SetTexture(QUI.media.."plate-dragon.tga")
     p.elite:SetPoint("CENTER",p.body,"RIGHT",3,2)
     Plates.records[source]=p
@@ -230,18 +307,29 @@ end
 function Plates.Build()
     WorldFrame:HookScript("OnUpdate",function() QUI.Call(Plates.PreRender) end)
     Plates.runner=CreateFrame("Frame")
-    local scan,update=0,0
+    local scan,update,marks=0,0,0
     Plates.runner:SetScript("OnUpdate",function(_,elapsed)
         if not QUI.db.nameplates.enabled or conflict() then return end
-        scan=scan+elapsed;update=update+elapsed
+        scan=scan+elapsed;update=update+elapsed;marks=marks+elapsed
         if scan>=.25 then scan=0;Plates.Scan() end
+        if marks>=.20 then marks=0;Plates.RefreshMarks() end
         if update>=.05 then
             update=0;for _,p in pairs(Plates.records) do
                 if p.source:IsVisible() then Plates.Update(p) end
             end
         end
     end)
+    Plates.RefreshMarks()
 end
+QUI.On("RAID_TARGET_UPDATE",function()
+    if QUI.ready and Plates.runner then
+        Plates.RefreshMarks()
+        for _,p in pairs(Plates.records) do if p.source:IsVisible() then Plates.Update(p) end end
+    end
+end)
+QUI.On("PLAYER_TARGET_CHANGED",function() if QUI.ready and Plates.runner then Plates.RefreshMarks() end end)
+QUI.On("PLAYER_FOCUS_CHANGED",function() if QUI.ready and Plates.runner then Plates.RefreshMarks() end end)
+QUI.On("ARENA_OPPONENT_UPDATE",function() if QUI.ready and Plates.runner then Plates.RefreshMarks() end end)
 QUI.On("ADDON_LOADED",function() if QUI.ready and Plates.runner then QUI.AfterCombat("plates-refresh",Plates.Refresh) end end)
 QUI.On("PLAYER_REGEN_DISABLED",function() if Plates.sample then Plates.SetPreview(false) end end)
 QUI.RegisterModule("Nameplates",Plates)
