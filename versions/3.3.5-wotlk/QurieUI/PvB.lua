@@ -28,6 +28,7 @@ local forgeUI = QUI.NativeSkin.New(forgeConfig, function() P.Request() end)
 local factionUI = QUI.NativeSkin.New(hubConfig, function() P.Request() end)
 local resultsUI = QUI.NativeSkin.New(resultsConfig, function() P.Request() end)
 local passUI = QUI.NativeSkin.New(hubConfig, function() P.Request() end)
+local quickBarUI = QUI.NativeSkin.New(hubConfig, function() P.Request() end)
 
 local function luminousAccent()
     local c = QUI.db.general.accent
@@ -627,6 +628,56 @@ function P.Refresh()
         end
     end
     skinResults()
+    if _G.PvBQuickBar and _G.PvBQuickBar.frame then
+        local qb = _G.PvBQuickBar
+        local f = qb.frame
+        local cfg = hubConfig()
+        if not P.hooked.quickBar then
+            P.hooked.quickBar = true
+            local prev = qb.OnSkinRefresh
+            qb.OnSkinRefresh = function()
+                if prev then prev() end
+                P.Request()
+            end
+            QUI.Movers.Register("pvb_quickbar", f, function() return QUI.db.pvp end, {
+                label = "PvB Кнопки",
+                position = true,
+            })
+        end
+        if cfg.enabled then
+            local th = QUI.Style.Theme()
+            quickBarUI:Backdrop(f)
+            local p = quickBarUI:Panel(f, .14)
+            if p then
+                QUI.Style.FinishPanel(p, { enabled = cfg.embellish, intensity = .35, glint = false })
+            end
+            for _, btn in ipairs(qb.buttons or {}) do
+                quickBarUI:Backdrop(btn)
+                if btn.nativeHL then btn.nativeHL:SetAlpha(0) end
+                if not btn._quiQuickBtnHooked then
+                    btn._quiQuickBtnHooked = true
+                    btn.quiBorder = function() return QUI.db.pvp.border end
+                    QUI.Style.Shell(btn, btn.quiBorder, 5)
+                    btn:HookScript("OnEnter", function(self) QUI.Style.AnimateHover(self, true) end)
+                    btn:HookScript("OnLeave", function(self) QUI.Style.AnimateHover(self, false) end)
+                end
+                btn.quiEnabled = true
+                QUI.Style.PaintButton(btn, false, btn.quiHoverT or 0)
+                if btn.label then
+                    quickBarUI:Font(btn.label, math.max(10, cfg.fontSize - 1))
+                    quickBarUI:Color(btn.label, th.text[1], th.text[2], th.text[3], 1)
+                end
+            end
+            QUI.Movers.Position("pvb_quickbar", f)
+        else
+            for _, btn in ipairs(qb.buttons or {}) do
+                btn.quiEnabled = false
+                QUI.Style.HideRound(btn)
+                if btn.nativeHL then btn.nativeHL:SetAlpha(1) end
+            end
+            quickBarUI:Reset()
+        end
+    end
 end
 
 function P.Request()
