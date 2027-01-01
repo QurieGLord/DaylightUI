@@ -13,7 +13,7 @@ local castLabels={player="Игрок",target="Цель",focus="Фокус",pet="
 local castOrder={"player","target","focus","pet"}
 local descriptions = {
     castbars="Привязанные полосы повторяют ширину юнит-фрейма. Серые — непрерываемые заклинания.",
-    nameplates="Оформление полос здоровья и каста. Масштаб постоянный; видимость — кнопкой ниже или V.",
+    nameplates="PvP-неймплейты: умный Tab только по игрокам, компактные петы/тотемы, подсветка цели и режим без наложения.",
     inventory="Штатные окна и Bagnon. Сортировка — иконкой в заголовке; обычные клики и перенос предметов сохраняются.",
     talents="Оформление специализаций, 6 тиров талантов и символов MoP 5.4.8.",
     meters="Лёгкое оформление Details, Skada и Recount. Окна перемещаются в общем редакторе. Размеры и режимы — в самих счётчиках.",
@@ -485,8 +485,12 @@ function Options.Build()
         inventory={check("Включить оформление","enabled"),check("Штатные сумки и банк","standard"),check("Скин Bagnon","bagnon"),
             check("Контуры ячеек","showBorders"),check("Фоны ячеек","showBackground"),check("Цвет качества предметов","quality"),check("Иконка сортировки","sortButton"),check("Мягкая фактура окна","embellish")},
         castbars={check("Включить кастбар","enabled"),check("Под юнит-фреймом","attach"),check("Иконка заклинания","icon"),check("Оставшееся время","timer"),check("Показывать при наведении","fadeOnHover"),check("• Показывать в бою","fadeInCombat",nil,function() return config().fadeOnHover end)},
-        nameplates={check("Оформлять неймплейты","enabled"),check("Здоровье в процентах","healthText"),check("Показывать уровень","level"),
-            check("Полоса каста","casts"),check("Рейдовые метки","markers"),check("Дракон элиты","elite"),check("Боевая подсветка","threat")},
+        nameplates={check("Оформлять неймплейты","enabled"),check("Умный Tab в PvP (только игроки)","smartPvpTab"),
+            check("Стопкой (без наложений)","stacking"),check("Скрывать призывных в PvP","hideGuardians"),
+            check("Компактные петы и тотемы","compactMinions"),check("Выделять важные PvP-тотемы","priorityTotems"),
+            check("Выделять цель / приглушать прочих","targetFocus"),check("Здоровье в процентах","healthText"),
+            check("Показывать уровень","level"),check("Полоса каста","casts"),
+            check("Рейдовые метки","markers"),check("Боевая подсветка","threat")},
         general={check("Плавные анимации интерфейса","smoothUI",general),check("Плавные полосы повсюду","smoothBars",general),check("Панели команд при наведении","fadeOnHover",barsAll),check("• Панели: показывать в бою","fadeInCombat",barsAll,function() return QUI.db.actionbars.fadeOnHover end)}, layout={check("Привязка к сетке (sticky frames)","sticky",general)},
         unitframes={check("Включить рамки","enabled"),check("Портрет класса","portrait"),check("Баффы и дебаффы над рамкой","auras"),check("Показывать при наведении","fadeOnHover"),check("• Показывать в бою","fadeInCombat",nil,function() return config().fadeOnHover end),check("• Показывать при выборе цели","fadeOnTarget",nil,function() return config().fadeOnHover end)},
         unitcommon={check("Скруглять все рамки","rounded",general),check("Заменять стандартные рамки","replaceUnitFrames",general),

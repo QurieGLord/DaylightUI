@@ -1,49 +1,167 @@
 local _,QUI=...
-local Plates={records={},preview=false,marks={}}
+local Plates={records={},preview=false,marks={},knownPlayers={},inPvp=false}
 QUI.Nameplates=Plates
+
 local function conflict() return _G.TidyPlates or _G.KuiNameplates or _G.Plater end
+
 local function shortName(n)
     if not n or n=="" then return "" end
     local s=n:gsub("|c%x%x%x%x%x%x%x%x",""):gsub("|r",""):gsub("^%s+",""):gsub("%s+$","")
     return s:match("^([^%-]+)") or s
 end
-local function recordUnitMark(unit,out)
-    if not UnitExists(unit) then return end
-    local idx=GetRaidTargetIndex(unit)
-    if idx and idx>=1 and idx<=8 then
-        local nm=UnitName(unit)
-        if nm and nm~="" then
-            out[nm]=idx
-            out[shortName(nm)]=idx
+
+-- Critical PvP totems / summoned threats that should stay visible & highlighted (RU + EN)
+local PRIORITY_TOTEM_PATTERNS={
+    "тотем целительного прилива","healing tide totem",
+    "тотем прилива маны","mana tide totem",
+    "тотем заземления","grounding totem",
+    "тотем трепета","tremor totem",
+    "тотем конденсации","capacitor totem",
+    "тотем духовной связи","spirit link totem",
+    "тотем порыва бури","stormlash totem",
+    "тотем ветроступа","windwalk totem",
+    "тотем каменного бастиона","stone bulwark totem",
+    "ментальный демон","psyfiend",
+    "знамя с черепом","skull banner",
+    "издевательское знамя","mocking banner",
+    "боевое знамя","demoralizing banner",
+    "исчадие тьмы","shadowfiend",
+    "подчинитель разума","mindbender",
+}
+
+local CYR_UP={
+    ["А"]="а",["Б"]="б",["В"]="в",["Г"]="г",["Д"]="д",["Е"]="е",["Ё"]="ё",["Ж"]="ж",["З"]="з",["И"]="и",["Й"]="й",
+    ["К"]="к",["Л"]="л",["М"]="м",["Н"]="н",["О"]="о",["П"]="п",["Р"]="р",["С"]="с",["Т"]="т",["У"]="у",["Ф"]="ф",
+    ["Х"]="х",["Ц"]="ц",["Ч"]="ч",["Ш"]="ш",["Щ"]="щ",["Ъ"]="ъ",["Ы"]="ы",["Ь"]="ь",["Э"]="э",["Ю"]="ю",["Я"]="я",
+}
+
+local function lowerUtf8(s)
+    if not s or s=="" then return "" end
+    local low=s:lower()
+    -- Lowercase UTF-8 Cyrillic uppercase bytes (2-byte sequences starting with 0xD0)
+    return (low:gsub("\208[\128-\191]",function(ch) return CYR_UP[ch] or ch end))
+end
+
+local function isPriorityTotem(name)
+    if not name or name=="" then return false end
+    local low=lowerUtf8(name)
+    for i=1,#PRIORITY_TOTEM_PATTERNS do
+        if low:find(PRIORITY_TOTEM_PATTERNS[i],1,true) then return true end
+    end
+    return false
+end
+
+local function isAnyTotemOrMinionName(name)
+    if not name or name=="" then return false end
+    local low=lowerUtf8(name)
+    if low:find("тотем",1,true) or low:find("totem",1,true) then return true end
+    return false
+end
+
+local function isInPvpInstance()
+    if not IsInInstance then return false end
+    local _,inst=IsInInstance()
+    return inst=="pvp" or inst=="arena"
+end
+
+-- === Smart PvP Tab-Target (Tab = enemy players only in BG/Arena; normal in open world) ===
+local tabOwner
+function Plates.ApplyPvpEnvironment()
+    local cfg=QUI.db and QUI.db.nameplates
+    if not cfg then return end
+    local inPvp=isInPvpInstance()
+    Plates.inPvp=inPvp
+
+    if InCombatLockdown and InCombatLockdown() then
+        QUI.AfterCombat("pvp-tab-cvar",Plates.ApplyPvpEnvironment)
+        return
+    end
+
+    -- Smart PvP Tab binding (uses non-destructive override binding on TAB / SHIFT-TAB)
+    if not tabOwner then
+        tabOwner=CreateFrame("Frame","QurieUI548PvpTabOwner",UIParent)
+    end
+    if ClearOverrideBindings then ClearOverrideBindings(tabOwner) end
+    if cfg.smartPvpTab and inPvp and SetOverrideBinding then
+        SetOverrideBinding(tabOwner,false,"TAB","TARGETNEARESTENEMYPLAYER")
+        SetOverrideBinding(tabOwner,false,"SHIFT-TAB","TARGETPREVIOUSENEMYPLAYER")
+    end
+
+    -- Nameplate CVars (class colors, stacking, and hiding clutter guardians in PvP)
+    if SetCVar and cfg.enabled then
+        pcall(SetCVar,"ShowClassColorInNameplate","1")
+        if cfg.stacking~=nil then
+            pcall(SetCVar,"nameplateMotion",cfg.stacking and "1" or "0")
+        end
+        if cfg.hideGuardians then
+            local val=inPvp and "0" or "1"
+            pcall(SetCVar,"nameplateShowEnemyGuardians",val)
+            pcall(SetCVar,"nameplateShowEnemyMinus",val)
+        else
+            pcall(SetCVar,"nameplateShowEnemyGuardians","1")
         end
     end
 end
+
+local function recordUnitMark(unit,out,players)
+    if not UnitExists(unit) then return end
+    local nm=UnitName(unit)
+    if nm and nm~="" then
+        local sn=shortName(nm)
+        if players and UnitIsPlayer and UnitIsPlayer(unit) then
+            players[nm]=true;players[sn]=true
+        end
+        local idx=GetRaidTargetIndex(unit)
+        if idx and idx>=1 and idx<=8 then
+            out[nm]=idx;out[sn]=idx
+        end
+    end
+end
+
 function Plates.RefreshMarks()
     local out={}
-    recordUnitMark("target",out)
-    recordUnitMark("focus",out)
-    recordUnitMark("mouseover",out)
+    local players={}
+    recordUnitMark("target",out,players)
+    recordUnitMark("focus",out,players)
+    recordUnitMark("mouseover",out,players)
     for i=1,5 do
-        recordUnitMark("arena"..i,out)
-        recordUnitMark("arena"..i.."pet",out)
+        recordUnitMark("arena"..i,out,players)
+        recordUnitMark("arena"..i.."pet",out,nil)
+    end
+    if Plates.inPvp and GetNumBattlefieldScores and GetBattlefieldScore then
+        local scores=GetNumBattlefieldScores() or 0
+        local now=GetTime()
+        if RequestBattlefieldScoreData and (scores==0 or not Plates.lastScoreReq or (now-Plates.lastScoreReq)>=15) then
+            Plates.lastScoreReq=now
+            pcall(RequestBattlefieldScoreData)
+        end
+        for i=1,math.min(80,scores) do
+            local nm=GetBattlefieldScore(i)
+            if nm and nm~="" then
+                players[nm]=true
+                players[shortName(nm)]=true
+            end
+        end
     end
     local numRaid=GetNumGroupMembers and IsInRaid and IsInRaid() and GetNumGroupMembers() or (GetNumRaidMembers and GetNumRaidMembers() or 0)
     if numRaid and numRaid>0 then
         for i=1,math.min(40,numRaid) do
             local u="raid"..i
-            recordUnitMark(u,out)
-            recordUnitMark(u.."target",out)
+            recordUnitMark(u,out,players)
+            recordUnitMark(u.."target",out,players)
         end
     else
         local numParty=GetNumSubgroupMembers and GetNumSubgroupMembers() or (GetNumPartyMembers and GetNumPartyMembers() or 0)
         for i=1,math.min(4,numParty) do
             local u="party"..i
-            recordUnitMark(u,out)
-            recordUnitMark(u.."target",out)
+            recordUnitMark(u,out,players)
+            recordUnitMark(u.."target",out,players)
         end
     end
     Plates.marks=out
+    Plates.knownPlayers=players
 end
+
 local function scanTextureRoles(p)
     local containers={p.barFrame,p.nameFrame,p.source}
     for _,frame in ipairs(containers) do
@@ -67,21 +185,51 @@ local function scanTextureRoles(p)
         end
     end
 end
+
 local function restore(p)
     for object,alpha in pairs(p.originalAlpha) do object:SetAlpha(alpha) end
     if p.highlightTex and p.origHighlightTex then p.highlightTex:SetTexture(p.origHighlightTex) end
     p.view:Hide();QUI.Style.animated[p.body.bar]=nil
 end
+
 local function hideNative(p)
     for object in pairs(p.originalAlpha) do if object:GetAlpha()~=0 then object:SetAlpha(0) end end
     if p.highlightTex and p.highlightTex:GetTexture() then p.highlightTex:SetTexture(nil) end
 end
+
+-- Classify nameplate role in PvP: "player" | "totem" | "minion"
+local function classifyPlate(name,rawR,rawG,rawB,cfg)
+    if cfg.priorityTotems and isPriorityTotem(name) then
+        return "totem"
+    end
+    if not cfg.compactMinions then
+        return "player"
+    end
+    if isAnyTotemOrMinionName(name) then
+        return "minion"
+    end
+    if Plates.inPvp then
+        if Plates.knownPlayers[name] or Plates.knownPlayers[shortName(name)] then
+            return "player"
+        end
+        -- With ShowClassColorInNameplate=1 in MoP 5.4.8, all 11 player classes have unique class colors;
+        -- enemy pets/guardians/summons/totems have pure red (1,0,0) and friendly pets pure green (0,1,0).
+        local isNpcRed=(rawR>0.90 and rawG<0.12 and rawB<0.12)
+        local isNpcGreen=(rawR<0.12 and rawG>0.90 and rawB<0.12)
+        local isNpcYellow=(rawR>0.90 and rawG>0.85 and rawB<0.12)
+        if isNpcRed or isNpcGreen or isNpcYellow then
+            return "minion"
+        end
+    end
+    return "player"
+end
+
 function Plates.Layout(p)
     local cfg=QUI.db.nameplates
     local anchor=p.health or p.owner
     p.view:SetScale(cfg.scale);p.view:SetSize(cfg.width,cfg.height)
     p.view:ClearAllPoints();p.view:SetPoint("CENTER",anchor,"CENTER",0,cfg.offsetY)
-    p.threatSignature=nil;p.hoverSignature=nil;p.appliedBorder=cfg.border
+    p.stateSignature=nil;p.appliedBorder=cfg.border;p.appliedScale=cfg.scale
     p.body:Layout(cfg.width,cfg.height,cfg.border,math.max(8,cfg.fontSize-2))
     p.name:SetWidth(cfg.width+40);p.name:SetHeight(cfg.fontSize+3)
     QUI.Style.SetTextSize(p.name,cfg.fontSize)
@@ -89,26 +237,89 @@ function Plates.Layout(p)
     p.cast:ClearAllPoints();p.cast:SetPoint("TOP",p.name,"BOTTOM",0,-3)
     p.castIconBox:SetSize(cfg.castHeight,cfg.castHeight)
     p.elite:SetSize(cfg.height*2.2,cfg.height*2.2)
+    if p.targetL and p.targetR then
+        p.targetL:SetSize(3,cfg.height+6);p.targetR:SetSize(3,cfg.height+6)
+    end
 end
+
 function Plates.Update(p,instant)
     local cfg=QUI.db.nameplates
     if not cfg.enabled or (conflict() and not p.sample) then restore(p);return end
     if not p.source:IsVisible() or not p.health:IsShown() then p.view:Hide();return end
     p.view:Show();hideNative(p)
+
     local rawName=p.nameText and p.nameText:GetText() or ""
     local name=rawName:gsub("|c%x%x%x%x%x%x%x%x",""):gsub("|r","")
     if p.lastName~=name then p.lastName=name;p.name:SetText(name);instant=true end
     if p.levelText and p.levelText.GetTextColor then
         local lr,lg,lb=p.levelText:GetTextColor();p.body.label:SetTextColor(lr,lg,lb,1)
     end
+
     local low,high=p.health:GetMinMaxValues()
     local percent=math.max(0,math.min(100,100*(p.health:GetValue()-low)/math.max(.001,high-low)))
-    local r,g,b=p.health:GetStatusBarColor();r,g,b=QUI.Style.Soften(r,g,b)
+    local rawR,rawG,rawB=p.health:GetStatusBarColor()
+    local kind=p.sample and "player" or classifyPlate(name,rawR,rawG,rawB,cfg)
+
+    -- Target detection in MoP 5.4.8: when a target exists, Blizzard sets target nameplate alpha to 1.0 and non-targets < 0.95
+    local hasTarget=not p.sample and UnitExists("target") and true or false
+    local srcAlpha=p.source.GetAlpha and p.source:GetAlpha() or 1
+    local isTarget=hasTarget and (srcAlpha>=0.99)
+    if isTarget and UnitName("target") then
+        local tn=shortName(UnitName("target"))
+        if tn~="" and shortName(name)~=tn then isTarget=false end
+    end
+
+    -- Apply dynamic scale, alpha, and frame level based on role (player / priority totem / minion) & target focus.
+    -- Note: p.view inherits p.source alpha (Blizzard already dims non-targets to ~0.6 when a target exists).
+    local scaleMult=1.0
+    local viewAlpha=1.0
+    local levelOffset=4
+    if kind=="minion" then
+        scaleMult=isTarget and 0.80 or 0.58
+        viewAlpha=isTarget and 0.95 or (hasTarget and 0.62 or 0.48)
+        levelOffset=isTarget and 12 or 1
+    elseif kind=="totem" then
+        scaleMult=isTarget and 1.00 or 0.84
+        viewAlpha=1.0
+        levelOffset=isTarget and 16 or 10
+    elseif cfg.targetFocus and hasTarget then
+        if isTarget then
+            scaleMult=1.12
+            viewAlpha=1.0
+            levelOffset=16
+        else
+            scaleMult=0.94
+            viewAlpha=0.96
+            levelOffset=4
+        end
+    end
+
+    local targetScale=cfg.scale*scaleMult
+    if p.appliedScale~=targetScale then
+        p.appliedScale=targetScale
+        p.view:SetScale(targetScale)
+    end
+    p.view:SetAlpha(viewAlpha)
+    local wantLevel=p.owner:GetFrameLevel()+levelOffset
+    if p.view:GetFrameLevel()~=wantLevel then p.view:SetFrameLevel(wantLevel) end
+
+    local r,g,b=QUI.Style.Soften(rawR,rawG,rawB)
+    if kind=="totem" then
+        r,g,b=0.98,0.62,0.16
+    end
     p.body.bar:SetColors({r*.45,g*.45,b*.45},{r,g,b});p.body.bar:SetValue(percent,instant)
-    p.body.timer:SetText(cfg.healthText and math.floor(percent+.5).."%" or "")
-    local bossShown=p.bossIcon and p.bossIcon:IsShown()
-    local levelStr=p.levelText and p.levelText:GetText() or ""
-    p.body.label:SetText(cfg.level and (bossShown and "??" or levelStr) or "")
+
+    -- Hide noisy % HP and level text on compact minions so the battlefield stays clean
+    if kind=="minion" and not isTarget then
+        p.body.timer:SetText("")
+        p.body.label:SetText("")
+    else
+        p.body.timer:SetText(cfg.healthText and math.floor(percent+.5).."%" or "")
+        local bossShown=p.bossIcon and p.bossIcon:IsShown()
+        local levelStr=p.levelText and p.levelText:GetText() or ""
+        p.body.label:SetText((cfg.level and kind~="totem") and (bossShown and "??" or levelStr) or "")
+    end
+
     if cfg.markers then
         if not p.raidIconConfirmed then scanTextureRoles(p) end
         local nativeMark=p.raidIcon and p.raidIcon:IsShown() and tostring(p.raidIcon:GetTexture() or ""):lower():find("raidtargetingicons",1,true)
@@ -123,7 +334,9 @@ function Plates.Update(p,instant)
             end
         end
     else p.marker:Hide() end
-    if cfg.elite and p.eliteIcon and p.eliteIcon:IsShown() then p.elite:Show() else p.elite:Hide() end
+
+    if cfg.elite and kind=="player" and p.eliteIcon and p.eliteIcon:IsShown() then p.elite:Show() else p.elite:Hide() end
+
     if cfg.casts and p.nativeCast and p.nativeCast:IsShown() then
         p.cast:Show();p.castIconBox:Show()
         local min,max=p.nativeCast:GetMinMaxValues()
@@ -137,26 +350,46 @@ function Plates.Update(p,instant)
         p.cast.timer:SetText("")
         if p.castIconTex then p.castIcon:SetTexture(p.castIconTex:GetTexture()) end
     else p.cast:Hide();p.castIconBox:Hide() end
+
     local hovered=p.highlightTex and p.highlightTex:IsShown() and true or false
     p.body:SetHover(hovered)
     local now=GetTime()
     local threatShown=p.threatGlow and p.threatGlow:IsShown()
     if cfg.threat and threatShown then p.combatUntil=now+1 end
     local active=cfg.threat and p.combatUntil and now<p.combatUntil or false
-    if p.threatSignature~=active or p.hoverSignature~=hovered then
-        p.threatSignature=active;p.hoverSignature=hovered
+
+    local showTargetMark=cfg.targetFocus and isTarget
+    if p.targetL and p.targetR then
+        if showTargetMark then
+            local acc=QUI.db.general.accent
+            p.targetL:SetVertexColor(acc[1],acc[2],acc[3],1);p.targetR:SetVertexColor(acc[1],acc[2],acc[3],1)
+            p.targetL:Show();p.targetR:Show()
+        else
+            p.targetL:Hide();p.targetR:Hide()
+        end
+    end
+
+    local sig=kind..(isTarget and "T" or "n")..(hovered and "H" or "n")..(active and "A" or "n")
+    if p.stateSignature~=sig then
+        p.stateSignature=sig
         local accent=QUI.db.general.accent
-        p.body.quiBorderTint=hovered and {accent[1],accent[2],accent[3]} or (active and {.68,.50,.28} or nil)
+        if showTargetMark then
+            p.body.quiBorderTint={1.0,0.96,0.88}
+        elseif kind=="totem" then
+            p.body.quiBorderTint={1.0,0.62,0.14}
+        elseif hovered then
+            p.body.quiBorderTint={accent[1],accent[2],accent[3]}
+        elseif active then
+            p.body.quiBorderTint={.68,.50,.28}
+        else
+            p.body.quiBorderTint=nil
+        end
         QUI.Style.UnitShell(p.body,p.body:GetWidth(),p.body:GetHeight(),"right",p.appliedBorder+1)
     end
 end
+
 function Plates.Adopt(source,sample)
     if Plates.records[source] then return Plates.records[source] end
-    -- MoP 5.4.8 nameplate hierarchy:
-    -- source (NamePlateN) -> barFrame, nameFrame
-    -- barFrame -> healthBar, castBar; regions: threatGlow, healthBorder, highlight, levelText, bossIcon, raidIcon, eliteIcon
-    -- castBar -> regions: castBarTexture, castBorder, castShield, castIcon, castName (FontString)
-    -- nameFrame -> regions: nameText
     local barFrame,nameFrame=source:GetChildren()
     if not barFrame or not nameFrame then return end
     local bars={}
@@ -228,9 +461,14 @@ function Plates.Adopt(source,sample)
     p.marker:SetSize(20,20);p.marker:SetPoint("BOTTOM",p.body,"TOP",0,4)
     p.elite=p.body.over:CreateTexture(nil,"OVERLAY");p.elite:SetTexture(QUI.media.."plate-dragon.tga")
     p.elite:SetPoint("CENTER",p.body,"RIGHT",3,2)
+    -- Crisp side target-focus indicator bars
+    p.targetL=p.body.over:CreateTexture(nil,"OVERLAY");p.targetL:SetTexture(QUI.Style.white)
+    p.targetL:SetPoint("RIGHT",p.body,"LEFT",-4,0);p.targetL:Hide()
+    p.targetR=p.body.over:CreateTexture(nil,"OVERLAY");p.targetR:SetTexture(QUI.Style.white)
+    p.targetR:SetPoint("LEFT",p.body,"RIGHT",4,0);p.targetR:Hide()
     Plates.records[source]=p
     local function shown()
-        p.pendingShow=true;p.combatUntil=nil;p.lastName=nil
+        p.pendingShow=true;p.combatUntil=nil;p.lastName=nil;p.stateSignature=nil
         Plates.Update(p,true)
     end
     source:HookScript("OnShow",shown)
@@ -246,6 +484,7 @@ function Plates.Adopt(source,sample)
     Plates.Layout(p);Plates.Update(p,true)
     return p
 end
+
 function Plates.Scan()
     if not WorldFrame or conflict() or not QUI.db.nameplates.enabled then return end
     for _,frame in ipairs({WorldFrame:GetChildren()}) do
@@ -255,6 +494,7 @@ function Plates.Scan()
         end
     end
 end
+
 function Plates.PreRender()
     if not QUI.ready or not QUI.db.nameplates.enabled or conflict() then return end
     local count=WorldFrame:GetNumChildren()
@@ -271,12 +511,15 @@ function Plates.PreRender()
         end
     end
 end
+
 function Plates.Refresh()
     if not Plates.runner then return end
     if not QUI.db.nameplates.enabled and Plates.sample then Plates.preview=false;Plates.sample:Hide() end
+    Plates.ApplyPvpEnvironment()
     Plates.Scan()
     for _,p in pairs(Plates.records) do Plates.Layout(p);Plates.Update(p,true) end
 end
+
 function Plates.SetPreview(enabled)
     Plates.preview=enabled and QUI.db.nameplates.enabled and not InCombatLockdown()
     if not Plates.preview then if Plates.sample then Plates.sample:Hide() end;return end
@@ -304,6 +547,7 @@ function Plates.SetPreview(enabled)
     end
     if Plates.preview then Plates.sample:Show();Plates.Update(Plates.records[Plates.sample],true) else Plates.sample:Hide() end
 end
+
 function Plates.Build()
     WorldFrame:HookScript("OnUpdate",function() QUI.Call(Plates.PreRender) end)
     Plates.runner=CreateFrame("Frame")
@@ -312,22 +556,32 @@ function Plates.Build()
         if not QUI.db.nameplates.enabled or conflict() then return end
         scan=scan+elapsed;update=update+elapsed;marks=marks+elapsed
         if scan>=.25 then scan=0;Plates.Scan() end
-        if marks>=.20 then marks=0;Plates.RefreshMarks() end
+        if marks>=.25 then marks=0;Plates.RefreshMarks() end
         if update>=.05 then
             update=0;for _,p in pairs(Plates.records) do
                 if p.source:IsVisible() then Plates.Update(p) end
             end
         end
     end)
+    Plates.ApplyPvpEnvironment()
     Plates.RefreshMarks()
 end
+
+QUI.On("PLAYER_ENTERING_WORLD",function() if QUI.ready and Plates.runner then Plates.ApplyPvpEnvironment();Plates.RefreshMarks() end end)
+QUI.On("ZONE_CHANGED_NEW_AREA",function() if QUI.ready and Plates.runner then Plates.ApplyPvpEnvironment();Plates.RefreshMarks() end end)
+QUI.On("UPDATE_BATTLEFIELD_SCORE",function() if QUI.ready and Plates.runner then Plates.RefreshMarks() end end)
 QUI.On("RAID_TARGET_UPDATE",function()
     if QUI.ready and Plates.runner then
         Plates.RefreshMarks()
         for _,p in pairs(Plates.records) do if p.source:IsVisible() then Plates.Update(p) end end
     end
 end)
-QUI.On("PLAYER_TARGET_CHANGED",function() if QUI.ready and Plates.runner then Plates.RefreshMarks() end end)
+QUI.On("PLAYER_TARGET_CHANGED",function()
+    if QUI.ready and Plates.runner then
+        Plates.RefreshMarks()
+        for _,p in pairs(Plates.records) do if p.source:IsVisible() then Plates.Update(p) end end
+    end
+end)
 QUI.On("PLAYER_FOCUS_CHANGED",function() if QUI.ready and Plates.runner then Plates.RefreshMarks() end end)
 QUI.On("ARENA_OPPONENT_UPDATE",function() if QUI.ready and Plates.runner then Plates.RefreshMarks() end end)
 QUI.On("ADDON_LOADED",function() if QUI.ready and Plates.runner then QUI.AfterCombat("plates-refresh",Plates.Refresh) end end)
