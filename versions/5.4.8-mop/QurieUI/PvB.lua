@@ -28,6 +28,7 @@ local forgeUI = QUI.NativeSkin.New(forgeConfig, function() P.Request() end)
 local factionUI = QUI.NativeSkin.New(hubConfig, function() P.Request() end)
 local resultsUI = QUI.NativeSkin.New(resultsConfig, function() P.Request() end)
 local passUI = QUI.NativeSkin.New(hubConfig, function() P.Request() end)
+local wardrobeUI = QUI.NativeSkin.New(hubConfig, function() P.Request() end)
 local quickBarUI = QUI.NativeSkin.New(hubConfig, function() P.Request() end)
 
 local function luminousAccent()
@@ -570,6 +571,28 @@ function P.Refresh()
             end
         end
     end
+    if _G.PvBWardrobe and _G.PvBWardrobe.ui then
+        hookAddon("wardrobe", _G.PvBWardrobe, wardrobeUI, hubConfig)
+        local cfg = hubConfig()
+        local data = _G.PvBWardrobe.ui
+        skinWindow(wardrobeUI, cfg, data, data.scrollChildren, nil, 52, .16)
+        if cfg.enabled then
+            local th = QUI.Style.Theme()
+            if data.slotHeader then wardrobeUI:Font(data.slotHeader, cfg.fontSize + 2) end
+            if data.setsCount then
+                wardrobeUI:Font(data.setsCount, math.max(9, cfg.fontSize - 1))
+                wardrobeUI:Color(data.setsCount, th.muted[1], th.muted[2], th.muted[3], 1)
+            end
+            if data.setSub then
+                wardrobeUI:Font(data.setSub, math.max(9, cfg.fontSize - 1))
+                wardrobeUI:Color(data.setSub, th.muted[1], th.muted[2], th.muted[3], 1)
+            end
+            if data.setInfo then
+                wardrobeUI:Font(data.setInfo, math.max(9, cfg.fontSize - 1))
+                wardrobeUI:Color(data.setInfo, th.text[1], th.text[2], th.text[3], 0.94)
+            end
+        end
+    end
     if _G.PvBFaction and _G.PvBFaction.ui and _G.PvBFaction.ui.frame then
         hookAddon("faction", _G.PvBFaction, factionUI, hubConfig)
         local cfg = hubConfig()
@@ -692,7 +715,7 @@ end
 
 function P.Build()
     QUI.On("ADDON_LOADED", function(_, name)
-        if name == "PvBHub" or name == "PvBProgress" or name == "PvBForge" or name == "PvBResults" or name == "PvBPass" then P.Request() end
+        if name == "PvBHub" or name == "PvBProgress" or name == "PvBForge" or name == "PvBResults" or name == "PvBPass" or name == "PvBWardrobe" then P.Request() end
     end)
     QUI.On("PLAYER_ENTERING_WORLD", function() P.Request() end)
     P.Request()

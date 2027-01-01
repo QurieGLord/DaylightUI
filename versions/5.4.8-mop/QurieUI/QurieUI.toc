@@ -4,7 +4,7 @@
 ## Notes-ruRU: Авторский интерфейс QurieUI (QUI) для клиента Mists of Pandaria 5.4.8.
 ## Author: Qurie
 ## Version: 0.16.1-mop
-## OptionalDeps: Bagnon, Details, Skada, Recount, Gladius, Auctionator, Clique, MinimapButtonFrame, PvBHub, PvBProgress, PvBResults, PvBForge, PvBPass
+## OptionalDeps: Bagnon, Details, Skada, Recount, Gladius, Auctionator, Clique, MinimapButtonFrame, PvBHub, PvBProgress, PvBResults, PvBForge, PvBPass, PvBWardrobe
 ## SavedVariables: QurieUI548DB
 
 Core.lua
