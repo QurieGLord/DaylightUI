@@ -518,13 +518,19 @@ end
 function P.Refresh()
     if _G.PvBHub and _G.PvBHub.ui then
         hookAddon("hub", _G.PvBHub, hubUI, hubConfig)
+        local cfg = hubConfig()
         local sc = _G.PvBHub.ui.bgScrollChild and { _G.PvBHub.ui.bgScrollChild } or nil
-        skinWindow(hubUI, hubConfig(), _G.PvBHub.ui, sc, nil, 46)
+        skinWindow(hubUI, cfg, _G.PvBHub.ui, sc, nil, 52, .16)
+        if cfg.enabled and _G.PvBHub.ui.currencyText then
+            local th = QUI.Style.Theme()
+            hubUI:Font(_G.PvBHub.ui.currencyText, math.max(9, cfg.fontSize - 1))
+            hubUI:Color(_G.PvBHub.ui.currencyText, th.muted[1], th.muted[2], th.muted[3], 1)
+        end
     end
     if _G.PvBProgress and _G.PvBProgress.ui then
         hookAddon("progress", _G.PvBProgress, progUI, progressConfig)
         local cfg = progressConfig()
-        skinWindow(progUI, cfg, _G.PvBProgress.ui, nil, _G.PvBProgress.ui.progressBar, 52)
+        skinWindow(progUI, cfg, _G.PvBProgress.ui, nil, _G.PvBProgress.ui.progressBar, 54)
         polishProgress(cfg, _G.PvBProgress.ui)
     end
     if _G.PvBForge and _G.PvBForge.ui then
@@ -535,7 +541,7 @@ function P.Refresh()
         hookAddon("pass", _G.PvBPass, passUI, hubConfig)
         local cfg = hubConfig()
         local data = _G.PvBPass.ui
-        skinWindow(passUI, cfg, data, data.scrollChildren, data.progressBar, 58, .16)
+        skinWindow(passUI, cfg, data, data.scrollChildren, data.progressBar, 46, .16)
         if cfg.enabled then
             local th = QUI.Style.Theme()
             local c = QUI.db.general.accent
@@ -575,9 +581,13 @@ function P.Refresh()
         hookAddon("wardrobe", _G.PvBWardrobe, wardrobeUI, hubConfig)
         local cfg = hubConfig()
         local data = _G.PvBWardrobe.ui
-        skinWindow(wardrobeUI, cfg, data, data.scrollChildren, nil, 52, .16)
+        skinWindow(wardrobeUI, cfg, data, data.scrollChildren, nil, 48, .16)
         if cfg.enabled then
             local th = QUI.Style.Theme()
+            if data.sub then
+                wardrobeUI:Font(data.sub, math.max(9, cfg.fontSize - 1))
+                wardrobeUI:Color(data.sub, th.muted[1], th.muted[2], th.muted[3], 1)
+            end
             if data.slotHeader then wardrobeUI:Font(data.slotHeader, cfg.fontSize + 2) end
             if data.setsCount then
                 wardrobeUI:Font(data.setsCount, math.max(9, cfg.fontSize - 1))
