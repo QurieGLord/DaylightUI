@@ -357,56 +357,7 @@ local function skinMenusAndPopups()
     for i = 1, 4 do
         local sp = _G["StaticPopup" .. i]
         if sp then
-            watch(sp)
-            ui:StripChrome(sp)
-            local p = ui:Panel(sp)
-            if p then
-                QUI.Style.FinishPanel(p, { enabled = QUI.db.character.embellish, hero = true, intensity = .45, glint = false })
-            end
-            ui:Dress(sp, 0)
-            local txt = _G["StaticPopup" .. i .. "Text"]
-            if txt then
-                ui:Font(txt, QUI.db.character.fontSize + 1)
-                ui:Color(txt, th.text[1], th.text[2], th.text[3], 1)
-                local maxW = math.max(240, (sp:GetWidth() or 320) - 44)
-                ui:Width(txt, maxW)
-            end
-            local visibleBtns = {}
-            for _, suf in ipairs({ "Button1", "Button2", "Button3", "ExtraButton" }) do
-                local b = _G["StaticPopup" .. i .. suf]
-                if b then
-                    ui:Button(b)
-                    if b:IsShown() then visibleBtns[#visibleBtns + 1] = b end
-                end
-            end
-            if #visibleBtns > 0 then
-                local spW = math.max(300, sp:GetWidth() or 320)
-                local gap = 8
-                local availW = spW - 28 - gap * (#visibleBtns - 1)
-                local bW = math.min(148, math.max(90, math.floor(availW / #visibleBtns)))
-                local rowW = bW * #visibleBtns + gap * (#visibleBtns - 1)
-                local startX = -rowW / 2 + bW / 2
-                for idx, b in ipairs(visibleBtns) do
-                    ui:Place(b, bW, 24, "BOTTOM", sp, "BOTTOM", startX + (idx - 1) * (bW + gap), 14)
-                    ui:Button(b)
-                end
-            end
-            local eb = _G["StaticPopup" .. i .. "EditBox"]
-            if eb then
-                ui:Decor(eb); ui:Backdrop(eb); ui:Panel(eb, .12)
-                ui:Font(eb, QUI.db.character.fontSize)
-            end
-            local itemF = _G["StaticPopup" .. i .. "ItemFrame"]
-            if itemF then
-                ui:Decor(itemF, _G["StaticPopup" .. i .. "ItemFrameIconTexture"])
-                local ic = _G["StaticPopup" .. i .. "ItemFrameIconTexture"]
-                if ic then ui:Coords(ic, .07, .93, .07, .93); ui:Alpha(ic, 1) end
-            end
-            local closeB = _G["StaticPopup" .. i .. "CloseButton"]
-            if closeB then
-                ui:Place(closeB, 18, 18, "TOPRIGHT", sp, "TOPRIGHT", -8, -8)
-                ui:Button(closeB, "ui-close.tga")
-            end
+            S.SkinStaticPopup(i, sp, true)
         end
     end
 
@@ -491,12 +442,93 @@ local function skinMenusAndPopups()
     end
 end
 
+-- Lightweight per-popup skinner: avoids full-UI refresh storms when StaticPopup_Resize ticks every frame
+-- (e.g., BG Spirit Healer resurrection countdown while dead/ghost).
+function S.SkinStaticPopup(i, sp, forceFull)
+    if not sp or not cfg().enabled then return end
+    local name = sp:GetName()
+    if not i and name then i = tonumber(name:match("^StaticPopup(%d+)$")) end
+    if not i then return end
+
+    local btnMask = 0
+    local visibleBtns = {}
+    local suffixes = { "Button1", "Button2", "Button3", "ExtraButton" }
+    for bit, suf in ipairs(suffixes) do
+        local b = _G["StaticPopup" .. i .. suf]
+        if b and b:IsShown() then
+            btnMask = btnMask + (2 ^ (bit - 1))
+            visibleBtns[#visibleBtns + 1] = b
+        end
+    end
+    local spW = math.floor((sp:GetWidth() or 320) + .5)
+    local spH = math.floor((sp:GetHeight() or 120) + .5)
+    local sig = spW .. ":" .. spH .. ":" .. btnMask
+    if not forceFull and sp.quiPopupSkinned and sp.quiPopupSig == sig then
+        return
+    end
+    sp.quiPopupSig = sig
+
+    local th = QUI.Style.Theme()
+    if forceFull or not sp.quiPopupSkinned then
+        sp.quiPopupSkinned = true
+        ui:StripChrome(sp)
+        local p = ui:Panel(sp)
+        if p then
+            QUI.Style.FinishPanel(p, { enabled = QUI.db.character.embellish, hero = true, intensity = .45, glint = false })
+        end
+        ui:Dress(sp, 0)
+        for _, suf in ipairs(suffixes) do
+            local b = _G["StaticPopup" .. i .. suf]
+            if b then ui:Button(b) end
+        end
+        local eb = _G["StaticPopup" .. i .. "EditBox"]
+        if eb then
+            ui:Decor(eb); ui:Backdrop(eb); ui:Panel(eb, .12)
+            ui:Font(eb, QUI.db.character.fontSize)
+        end
+        local itemF = _G["StaticPopup" .. i .. "ItemFrame"]
+        if itemF then
+            ui:Decor(itemF, _G["StaticPopup" .. i .. "ItemFrameIconTexture"])
+            local ic = _G["StaticPopup" .. i .. "ItemFrameIconTexture"]
+            if ic then ui:Coords(ic, .07, .93, .07, .93); ui:Alpha(ic, 1) end
+        end
+        local closeB = _G["StaticPopup" .. i .. "CloseButton"]
+        if closeB then
+            ui:Place(closeB, 18, 18, "TOPRIGHT", sp, "TOPRIGHT", -8, -8)
+            ui:Button(closeB, "ui-close.tga")
+        end
+    end
+
+    local txt = _G["StaticPopup" .. i .. "Text"]
+    if txt then
+        ui:Font(txt, QUI.db.character.fontSize + 1)
+        ui:Color(txt, th.text[1], th.text[2], th.text[3], 1)
+        local maxW = math.max(240, spW - 44)
+        ui:Width(txt, maxW)
+    end
+    if #visibleBtns > 0 then
+        local w = math.max(300, spW)
+        local gap = 8
+        local availW = w - 28 - gap * (#visibleBtns - 1)
+        local bW = math.min(148, math.max(90, math.floor(availW / #visibleBtns)))
+        local rowW = bW * #visibleBtns + gap * (#visibleBtns - 1)
+        local startX = -rowW / 2 + bW / 2
+        for idx, b in ipairs(visibleBtns) do
+            ui:Place(b, bW, 24, "BOTTOM", sp, "BOTTOM", startX + (idx - 1) * (bW + gap), 14)
+        end
+    end
+end
+
 function S.Refresh()
     if InCombatLockdown() then
         QUI.AfterCombat("social-refresh", S.Refresh)
         return
     end
     if not cfg().enabled then
+        for i = 1, 4 do
+            local sp = _G["StaticPopup" .. i]
+            if sp then sp.quiPopupSkinned = nil; sp.quiPopupSig = nil end
+        end
         ui:Reset()
         return
     end
@@ -522,7 +554,7 @@ function S.Hook()
     for _, name in ipairs({
         "FriendsFrame_Update", "FriendsFrame_ShowSubFrame", "WhoList_Update",
         "LookingForGuildFrame_Update", "GuildFrame_Update", "PVEFrame_ShowFrame",
-        "MailFrameTab_OnClick", "StaticPopup_Show", "StaticPopup_Resize",
+        "MailFrameTab_OnClick",
         "ShowReadyCheck", "PVPReadyDialog_Display", "LFGDungeonReadyPopup_Update",
         "MirrorTimer_Show",
     }) do
@@ -530,6 +562,23 @@ function S.Hook()
             S.hooks[name] = true
             hooksecurefunc(name, S.Request)
         end
+    end
+    if type(_G.StaticPopup_Show) == "function" and not S.hooks.StaticPopup_Show then
+        S.hooks.StaticPopup_Show = true
+        hooksecurefunc("StaticPopup_Show", function()
+            if not cfg().enabled or InCombatLockdown() then return end
+            for i = 1, 4 do
+                local sp = _G["StaticPopup" .. i]
+                if sp and sp:IsShown() then QUI.Call(S.SkinStaticPopup, i, sp, false) end
+            end
+        end)
+    end
+    if type(_G.StaticPopup_Resize) == "function" and not S.hooks.StaticPopup_Resize then
+        S.hooks.StaticPopup_Resize = true
+        hooksecurefunc("StaticPopup_Resize", function(dialog)
+            if not cfg().enabled or not dialog or InCombatLockdown() then return end
+            QUI.Call(S.SkinStaticPopup, nil, dialog, false)
+        end)
     end
 end
 
